@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import DateTimeField from './DateTimeField';
 import { REPEATS, dateKey, isValidDate, isValidTime } from './dates';
-import { C, S } from './styles';
+import { CATS, useTheme } from './styles';
 
 const REMINDERS = [
   [0, 'בזמן'], [10, '10 דק׳ לפני'], [30, 'חצי שעה'], [60, 'שעה לפני'], [1440, 'יום לפני'], [-1, 'בלי'],
@@ -11,6 +11,7 @@ const REMINDERS = [
 // חלון הוספה / עריכה של משימה
 // task עם id = עריכה; בלי id = משימה חדשה (אפשר עם ערכים ממולאים מראש)
 export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, onDelete }) {
+  const { C, S } = useTheme();
   const isEdit = !!task?.id;
   const [t, setT] = useState('');
   const [d, setD] = useState('');
@@ -18,13 +19,14 @@ export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, 
   const [rem, setRem] = useState(10);
   const [n, setN] = useState('');
   const [rp, setRp] = useState('none');
+  const [cat, setCat] = useState('');
   const [sure, setSure] = useState(false);
   const [err, setErr] = useState('');
 
   useEffect(() => {
     if (!visible) return;
     setT(task?.t || ''); setD(task ? task.d || '' : dateKey(new Date())); setTm(task?.tm || '');
-    setRem(task?.rem ?? 10); setN(task?.n || ''); setRp(task?.rep || 'none'); setSure(false); setErr('');
+    setRem(task?.rem ?? 10); setN(task?.n || ''); setRp(task?.rep || 'none'); setCat(task?.cat || ''); setSure(false); setErr('');
   }, [visible, task]);
 
   const save = () => {
@@ -32,7 +34,7 @@ export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, 
     if (d && !isValidDate(d)) { setErr('התאריך לא תקין'); return; }
     if (tm && !isValidTime(tm)) { setErr('השעה לא תקינה'); return; }
     // משימה חוזרת צריכה יום התחלה
-    onSave({ t: t.trim(), d: rp !== 'none' && !d ? dateKey(new Date()) : d, tm, rem, n: n.trim(), rep: rp });
+    onSave({ t: t.trim(), d: rp !== 'none' && !d ? dateKey(new Date()) : d, tm, rem, n: n.trim(), rep: rp, cat });
   };
 
   return (
@@ -57,6 +59,19 @@ export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, 
                 <Pressable style={[S.chip, !tm && S.chipOn]} onPress={() => setTm(tm ? '' : '09:00')}>
                   <Text style={[S.chipTxt, !tm && S.chipTxtOn]}>בלי שעה</Text>
                 </Pressable>
+              </View>
+              <View>
+                <Text style={S.label}>סוג</Text>
+                <View style={[S.row, { flexWrap: 'wrap', gap: 6 }]}>
+                  <Pressable style={[S.chip, !cat && S.chipOn]} onPress={() => setCat('')}>
+                    <Text style={[S.chipTxt, !cat && S.chipTxtOn]}>בלי</Text>
+                  </Pressable>
+                  {CATS.map(([k, l, col]) => (
+                    <Pressable key={k} style={[S.chip, { borderColor: col }, cat === k && { backgroundColor: col }]} onPress={() => setCat(k)}>
+                      <Text style={[S.chipTxt, { color: cat === k ? '#fff' : col }]}>● {l}</Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
               <View>
                 <Text style={S.label}>חוזרת?</Text>

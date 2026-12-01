@@ -1,10 +1,11 @@
 import { Platform, Pressable, Text, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { dateKey, timeKey, parseDate, dayLabel } from './dates';
-import { S } from './styles';
+import { useTheme } from './styles';
 
 // בחירת יום או שעה בטלפון (חלון הבחירה של המערכת)
 export default function DateTimeField({ mode, value, onChange }) {
+  const { C, S } = useTheme();
   const base = value
     ? mode === 'date'
       ? parseDate(value)

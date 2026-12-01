@@ -1,4 +1,4 @@
-import { I18nManager, StyleSheet } from 'react-native';
+import { I18nManager, StyleSheet, useColorScheme } from 'react-native';
 
 // עברית מימין לשמאל: אם המערכת כבר במצב RTL — "row" זורם מימין; אחרת הופכים ידנית
 const RTL = I18nManager.isRTL;
@@ -6,11 +6,33 @@ export const ROW = RTL ? 'row' : 'row-reverse';
 const TXT = RTL ? {} : { textAlign: 'right' };
 
 // העיצוב לקוח מהדף שעל הקיר: נייר, דיו כחול כהה, טוש ורוד לימים ומרקר צהוב לשעות
-export const C = {
+const LIGHT = {
+  dark: false,
   paper: '#fffdf8', bg: '#ffffff', ink: '#1f2347', mut: '#7a7d93', line: '#ebe5d6', card: '#f6f2e8',
   pink: '#e0397b', pinkBg: '#fde8f1', yellow: '#ffe14d', late: '#d93a2b', lateBg: '#ffd9d3',
-  acc: '#e0397b', ok: '#e0397b',
+  onMark: '#1f2347', // טקסט על מרקר צהוב
+  overlay: 'rgba(31,35,71,0.45)',
 };
+// מצב לילה: הדף הופך לכחול-דיו, והטוש והמרקר "זוהרים"
+const DARK = {
+  dark: true,
+  paper: '#14182e', bg: '#1d2242', ink: '#f2eee2', mut: '#9a9db9', line: '#2b3159', card: '#232a50',
+  pink: '#ff5c9d', pinkBg: '#4a1f37', yellow: '#ffd83d', late: '#ff6b5b', lateBg: '#5a2330',
+  onMark: '#1f2347',
+  overlay: 'rgba(0,0,0,0.6)',
+};
+for (const P of [LIGHT, DARK]) { P.acc = P.pink; P.ok = P.pink; }
+
+// צבע לכל סוג משימה
+export const CATS = [
+  ['study', 'לימודים', '#3b6fd8'],
+  ['work', 'עבודה', '#1f9d6b'],
+  ['personal', 'אישי', '#f08a24'],
+  ['home', 'בית', '#8b5cf6'],
+  ['sport', 'ספורט', '#0fb5ae'],
+];
+export const catColor = (c) => (CATS.find(([k]) => k === c) || [])[2] || null;
+export const catName = (c) => (CATS.find(([k]) => k === c) || [])[1] || '';
 
 export const F = {
   marker: 'AmaticSC_700Bold',
@@ -19,6 +41,7 @@ export const F = {
   bold: 'Rubik_700Bold',
 };
 
+function build(C) {
 const raw = {
   safe: { flex: 1, backgroundColor: C.paper },
   wrap: { flex: 1, width: '100%', maxWidth: 820, alignSelf: 'center' },
@@ -36,14 +59,14 @@ const raw = {
   // כפתורים כלליים (גם בחלונות)
   btn: { minHeight: 48, borderRadius: 12, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
   pri: { backgroundColor: C.ink },
-  priTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  priTxt: { color: C.paper, fontSize: 16, fontWeight: '700' },
   ghost: { borderWidth: 2, borderColor: C.ink },
   ghostTxt: { color: C.ink, fontSize: 16, fontWeight: '500' },
   link: { color: C.pink, fontSize: 15, paddingHorizontal: 6, paddingVertical: 10, fontWeight: '500' },
   chip: { borderWidth: 2, borderColor: C.line, borderRadius: 99, paddingHorizontal: 14, minHeight: 38, justifyContent: 'center', backgroundColor: C.bg },
   chipOn: { backgroundColor: C.ink, borderColor: C.ink },
   chipTxt: { fontSize: 15, color: C.ink },
-  chipTxtOn: { color: '#fff' },
+  chipTxtOn: { color: C.paper },
 
   // ===== ראש המסך =====
   dateLine: { fontSize: 15, color: C.mut, marginTop: -4, writingDirection: 'rtl', ...TXT },
@@ -67,7 +90,7 @@ const raw = {
   actions: { flexDirection: ROW, alignItems: 'stretch', gap: 10, marginTop: 18 },
   sticky: { flex: 1, minHeight: 64, backgroundColor: C.yellow, borderRadius: 6, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-1.2deg' }],
     shadowColor: '#7a6400', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
-  stickyTxt: { fontFamily: F.marker, fontSize: 32, lineHeight: 38, color: C.ink },
+  stickyTxt: { fontFamily: F.marker, fontSize: 32, lineHeight: 38, color: C.onMark },
   sqBtn: { width: 64, minHeight: 64, borderRadius: 14, borderWidth: 2, borderColor: C.ink, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
   sqBtnTxt: { fontSize: 24, color: C.ink },
 
@@ -85,14 +108,16 @@ const raw = {
   secTitle: { fontFamily: F.marker, fontSize: 32, lineHeight: 38, color: C.ink, writingDirection: 'rtl', ...TXT },
 
   // שורת משימה על "דף שורות"
-  taskRow: { flexDirection: ROW, alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: 1.5, borderBottomColor: C.line },
+  taskRow: { flexDirection: ROW, alignItems: 'center', gap: 10, paddingVertical: 14, borderBottomWidth: 1.5, borderBottomColor: C.line },
   timeCol: { width: 64, alignItems: 'center' },
   timeMark: { backgroundColor: C.yellow, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 3, transform: [{ rotate: '-2deg' }] },
   timeMarkLate: { backgroundColor: C.lateBg },
-  timeTxt: { fontSize: 17, color: C.ink, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  timeTxt: { fontSize: 17, color: C.onMark, fontWeight: '700', fontVariant: ['tabular-nums'] },
   allDay: { fontFamily: F.marker, fontSize: 22, lineHeight: 26, color: C.mut },
   ti: { fontSize: 17, color: C.ink, fontWeight: '500', writingDirection: 'rtl', ...TXT },
-  tiDone: { textDecorationLine: 'line-through', textDecorationColor: C.pink, color: C.mut },
+  tiDone: { color: C.mut },
+  catBar: { width: 4, alignSelf: 'stretch', borderRadius: 2, marginVertical: -4 },
+  catLbl: { fontSize: 12, marginTop: 2, writingDirection: 'rtl', ...TXT },
   note: { fontSize: 14, color: C.mut, marginTop: 2, writingDirection: 'rtl', ...TXT },
   addNote: { fontSize: 13, color: C.mut, marginTop: 3, writingDirection: 'rtl', ...TXT },
   late: { color: C.late, fontSize: 12, fontWeight: '700', marginTop: 3, writingDirection: 'rtl', ...TXT },
@@ -107,16 +132,17 @@ const raw = {
   morningBox: { backgroundColor: C.card, borderRadius: 14, padding: 14, marginBottom: 6 },
 
   // חלונות
-  overlay: { flex: 1, backgroundColor: 'rgba(31,35,71,0.45)', justifyContent: 'flex-end' },
+  overlay: { flex: 1, backgroundColor: C.overlay, justifyContent: 'flex-end' },
   sheet: { backgroundColor: C.paper, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
   label: { fontSize: 14, color: C.mut, marginBottom: 4, writingDirection: 'rtl', ...TXT },
   input: { borderWidth: 2, borderColor: C.line, borderRadius: 10, backgroundColor: C.bg, paddingHorizontal: 12, minHeight: 48, justifyContent: 'center', fontSize: 16, color: C.ink, writingDirection: 'rtl', ...TXT },
   inputText: { fontSize: 16, color: C.ink, writingDirection: 'rtl', ...TXT },
   fieldRow: { flexDirection: ROW, alignItems: 'center', gap: 6 },
 
-  toast: { position: 'absolute', left: 16, right: 16, bottom: 20, backgroundColor: C.ink, borderRadius: 14, padding: 14, flexDirection: ROW, alignItems: 'center', gap: 10, maxWidth: 520, alignSelf: 'center' },
+  toast: { position: 'absolute', left: 16, right: 16, bottom: 20, backgroundColor: C.dark ? '#2e3566' : C.ink, borderRadius: 14, padding: 14, flexDirection: ROW, alignItems: 'center', gap: 10, maxWidth: 520, alignSelf: 'center' },
   toastTxt: { color: '#fff', fontSize: 15, flex: 1, writingDirection: 'rtl', ...TXT },
   busy: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(31,35,71,0.35)', alignItems: 'center', justifyContent: 'center' },
+  busyText: { fontFamily: F.marker, fontSize: 34, lineHeight: 40, color: C.onMark },
   busyCard: { backgroundColor: C.yellow, borderRadius: 6, padding: 28, alignItems: 'center', gap: 8, minWidth: 230, transform: [{ rotate: '-1.5deg' }],
     shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 16, elevation: 8 },
 };
@@ -129,5 +155,12 @@ for (const st of Object.values(raw)) {
     delete st.fontWeight;
   }
 }
+return StyleSheet.create(raw);
+}
 
-export const S = StyleSheet.create(raw);
+const THEMES = { light: { C: LIGHT, S: build(LIGHT) }, dark: { C: DARK, S: build(DARK) } };
+
+// עיצוב לפי מצב הטלפון (בהיר / לילה)
+export function useTheme() {
+  return useColorScheme() === 'dark' ? THEMES.dark : THEMES.light;
+}

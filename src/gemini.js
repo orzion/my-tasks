@@ -22,10 +22,11 @@ function buildPrompt(imageCount, hints) {
     'Times look like "9:00", "11:00-12:00" or "17:30" (often highlighted). Use the START time as "tm" (HH:MM, 24h); if there is a range, put it in "n". No time written → "tm": "".',
     'If an exact calendar date is written (like 3.12), put it in "d" as YYYY-MM-DD (nearest upcoming), otherwise "d": "".',
     '"t" = the task title in Hebrew, exactly as written (only fix obvious spelling). "n" = any other details written with that item, otherwise "".',
+    '"c" = the task type, one of: "study" (school, course, homework, project), "work" (job, shifts, meetings for work), "personal" (friends, family, errands, shopping, appointments), "home" (chores, cleaning, cooking), "sport" (gym, running, training). Use "" if unsure.',
     'VERY IMPORTANT — handwriting: include an item in "tasks" ONLY if you can read it confidently. Never guess or invent words.',
     'If you can see that something is written but cannot read it reliably, do NOT put it in "tasks": put it in "unclear" with',
     '"where" = where it is on the sheet, in short Hebrew (for example "עמודת יום ג׳, שורה שנייה" or "רשימה למטה, סעיף 3"), "w" = its weekday number or null, and "text" = only the words you could read (or "").',
-    'Return ONLY JSON in this shape: {"tasks":[{"t":"","w":null,"d":"","tm":"","n":""}],"unclear":[{"where":"","w":null,"text":""}]}',
+    'Return ONLY JSON in this shape: {"tasks":[{"t":"","w":null,"d":"","tm":"","n":"","c":""}],"unclear":[{"where":"","w":null,"text":""}]}',
   ].filter(Boolean).join('\n');
 }
 
@@ -95,6 +96,7 @@ async function callModel(model, images, hints, extras = true) {
       d: toDate(x),
       tm: /^\d{1,2}:\d\d$/.test(x.tm || '') ? x.tm.padStart(5, '0') : '',
       n: String(x.n || '').trim().slice(0, 1000),
+      cat: ['study', 'work', 'personal', 'home', 'sport'].includes(x.c) ? x.c : '',
     }));
   const unclear = rawUnclear
     .filter((x) => x && (x.where || x.text))

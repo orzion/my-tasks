@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Animated, I18nManager, PanResponder, StyleSheet, Text, View } from 'react-native';
-import { C } from './styles';
+import { useTheme } from './styles';
 
 const THRESHOLD = 90;
 // מיקום פיזי (שמאל/ימין במסך) בלי קשר למצב RTL
@@ -14,6 +14,7 @@ export let lastSwipeAt = 0;
 export const justSwiped = () => Date.now() - lastSwipeAt < 500;
 
 export default function SwipeRow({ children, done, onDone, onDelete }) {
+  const { C, S } = useTheme();
   const x = useRef(new Animated.Value(0)).current;
   const cb = useRef({ onDone, onDelete });
   cb.current = { onDone, onDelete };

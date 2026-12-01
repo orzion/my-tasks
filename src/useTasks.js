@@ -49,7 +49,7 @@ export function useTasks() {
   const ref = (id) => doc(db, 'users', user.uid, 'tasks', id);
 
   const addTasks = async (list) => {
-    const items = list.map((x) => ({ t: x.t, d: x.d || '', tm: x.tm || '', n: x.n || '', rem: x.rem ?? 10, rep: x.rep || 'none', ...(x.series ? { series: x.series } : {}), done: !!x.done, created: Date.now(), id: newId() }));
+    const items = list.map((x) => ({ t: x.t, d: x.d || '', tm: x.tm || '', n: x.n || '', rem: x.rem ?? 10, rep: x.rep || 'none', cat: x.cat || '', ...(x.series ? { series: x.series } : {}), done: !!x.done, created: Date.now(), id: newId() }));
     if (mode === 'cloud') {
       const b = writeBatch(db);
       items.forEach(({ id, ...data }) => b.set(ref(id), data));

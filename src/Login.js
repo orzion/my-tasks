@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from './firebase';
-import { C, S } from './styles';
+import { useTheme } from './styles';
 
 const ERR = {
   'auth/invalid-email': 'כתובת המייל לא תקינה',
@@ -16,6 +16,7 @@ const ERR = {
 };
 
 export default function Login({ onSkip }) {
+  const { C, S } = useTheme();
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [busy, setBusy] = useState(false);

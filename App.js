@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, I18nManager, Platform, Pressable, SectionList, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, I18nManager, Platform, Pressable, SectionList, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import DoneTitle from './src/DoneTitle';
+import Confetti from './src/Confetti';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts, AmaticSC_700Bold } from '@expo-google-fonts/amatic-sc';
@@ -16,7 +19,7 @@ import { extractTasksFromImages, hasGemini } from './src/gemini';
 import { rescheduleAll, setupNotifications } from './src/notify';
 import { DAY_NAMES, dateKey, dayLabel, dueDate, nextOccurrence, parseDate, repeatLabel } from './src/dates';
 import { hasFirebase } from './src/firebase';
-import { C, S } from './src/styles';
+import { CATS, catColor, catName, useTheme } from './src/styles';
 
 // עברית מימין לשמאל בטלפון (נכנס לתוקף מהפתיחה השנייה של האפליקציה)
 if (Platform.OS !== 'web' && !I18nManager.isRTL) {
@@ -27,13 +30,45 @@ if (Platform.OS !== 'web' && !I18nManager.isRTL) {
 const FILTERS = [['open', 'פתוחות'], ['done', 'בוצעו'], ['all', 'הכל']];
 const LETTERS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'];
 
+// עיגול הסטטוס: קופץ כשמסמנים "בוצע"
+function Check({ done, late, onPress, S }) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const prev = useRef(done);
+  useEffect(() => {
+    if (prev.current === done) return;
+    prev.current = done;
+    if (done) {
+      scale.setValue(0.6);
+      Animated.spring(scale, { toValue: 1, friction: 3, tension: 160, useNativeDriver: true }).start();
+    }
+  }, [done, scale]);
+  return (
+    <Pressable onPress={onPress} hitSlop={10} style={{ alignItems: 'center' }}
+      accessibilityRole="checkbox" accessibilityState={{ checked: !!done }} accessibilityLabel={done ? 'בוצע' : 'לא בוצע'}>
+      <Animated.View style={[S.check, done && S.checkDone, late && S.checkLate, { transform: [{ scale }] }]}>
+        {done ? <Text style={S.checkTxt}>✓</Text> : null}
+      </Animated.View>
+      <Text style={S.checkLbl}>{done ? 'בוצע' : 'לא בוצע'}</Text>
+    </Pressable>
+  );
+}
+
+const buzz = (kind) => {
+  if (Platform.OS === 'web') return;
+  (kind === 'success'
+    ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+    : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
+  ).catch(() => {});
+};
+
 export default function App() {
+  const { C, S } = useTheme();
   const [fontsReady] = useFonts({ AmaticSC_700Bold, Rubik_400Regular, Rubik_500Medium, Rubik_700Bold });
   if (!fontsReady) return <View style={{ flex: 1, backgroundColor: C.paper }} />;
   return (
     <SafeAreaProvider>
       <SafeAreaView style={S.safe} edges={['top', 'bottom']}>
-        <StatusBar style="dark" />
+        <StatusBar style="auto" />
         <Main />
       </SafeAreaView>
     </SafeAreaProvider>
@@ -41,9 +76,11 @@ export default function App() {
 }
 
 function Main() {
+  const { C, S } = useTheme();
   const { mode, user, tasks, addTasks, updateTask, removeTasks, chooseLocal, logout } = useTasks();
   const [filter, setFilter] = useState('open');
   const [selDay, setSelDay] = useState(null); // יום שנבחר ברצועת הימים
+  const [party, setParty] = useState(0); // קונפטי
   const [editing, setEditing] = useState(null); // null | 'new' | {draft} | task
   const [focusNotes, setFocusNotes] = useState(false);
   const openEdit = (t, notes = false) => { if (justSwiped()) return; setFocusNotes(notes); setEditing(t); };
@@ -91,13 +128,20 @@ function Main() {
   // סימון בוצע. במשימה חוזרת — יוצרים לבד את הפעם הבאה
   const toggleDone = async (t) => {
     const done = !t.done;
+    buzz('light');
+    // סיימת את כל המשימות של היום? 🎉
+    const today = dateKey(new Date());
+    const todays = tasks.filter((x) => x.d === today);
+    if (done && t.d === today && todays.every((x) => (x.id === t.id ? true : x.done))) {
+      setTimeout(() => { setParty((p) => p + 1); buzz('success'); say('🎉 סיימת את כל המשימות של היום!', 4000); }, 350);
+    }
     await updateTask(t.id, { done });
     if (done && t.rep && t.rep !== 'none') {
       const series = t.series || t.id;
       const nd = nextOccurrence(t.d, t.rep);
       const exists = tasks.some((x) => (x.series || x.id) === series && x.d === nd && x.id !== t.id);
       if (!exists) {
-        await addTasks([{ t: t.t, d: nd, tm: t.tm, n: t.n, rem: t.rem, rep: t.rep, series }]);
+        await addTasks([{ t: t.t, d: nd, tm: t.tm, n: t.n, rem: t.rem, rep: t.rep, cat: t.cat, series }]);
         say(`🔁 הפעם הבאה נוספה: ${dayLabel(nd).join(' · ')}`, 4000);
       }
     }
@@ -254,6 +298,7 @@ function Main() {
     return (
       <SwipeRow done={!!t.done} onDone={() => toggleDone(t)} onDelete={() => deleteWithUndo(t)}>
       <View style={S.taskRow}>
+        <View style={[S.catBar, { backgroundColor: catColor(t.cat) || 'transparent' }]} />
         <View style={S.timeCol}>
           {t.tm ? (
             <View style={[S.timeMark, late && S.timeMarkLate, t.done && { backgroundColor: 'transparent' }]}>
@@ -262,7 +307,8 @@ function Main() {
           ) : <Text style={S.allDay}>כל היום</Text>}
         </View>
         <Pressable style={S.grow} onPress={() => openEdit(t)}>
-          <Text style={[S.ti, t.done && S.tiDone]}>{t.t}</Text>
+          <DoneTitle text={t.t} done={!!t.done} style={S.ti} doneStyle={S.tiDone} color={C.pink} />
+          {catColor(t.cat) ? <Text style={[S.catLbl, { color: catColor(t.cat) }]}>● {catName(t.cat)}</Text> : null}
           {t.n ? (
             <Text style={S.note} numberOfLines={2}>{t.n}</Text>
           ) : !t.done ? (
@@ -271,13 +317,7 @@ function Main() {
           {t.rep && t.rep !== 'none' ? <Text style={S.note}>🔁 {repeatLabel(t.rep)}</Text> : null}
           {late ? <Text style={S.late}>באיחור</Text> : null}
         </Pressable>
-        <Pressable onPress={() => !justSwiped() && toggleDone(t)} hitSlop={10} style={{ alignItems: 'center' }}
-          accessibilityRole="checkbox" accessibilityState={{ checked: !!t.done }} accessibilityLabel={t.done ? 'בוצע' : 'לא בוצע'}>
-          <View style={[S.check, t.done && S.checkDone, late && S.checkLate]}>
-            {t.done ? <Text style={S.checkTxt}>✓</Text> : null}
-          </View>
-          <Text style={S.checkLbl}>{t.done ? 'בוצע' : 'לא בוצע'}</Text>
-        </Pressable>
+        <Check done={!!t.done} late={late} S={S} onPress={() => !justSwiped() && toggleDone(t)} />
       </View>
       </SwipeRow>
     );
@@ -351,12 +391,14 @@ function Main() {
       {busy ? (
         <View style={S.busy}>
           <View style={S.busyCard}>
-            <ActivityIndicator size="large" color={C.ink} />
-            <Text style={S.h3}>קורא את הדף…</Text>
-            <Text style={S.sub}>{busyStart ? Math.round((Date.now() - busyStart) / 1000) + ' שניות' : ''}</Text>
+            <ActivityIndicator size="large" color={C.onMark} />
+            <Text style={S.busyText}>קורא את הדף…</Text>
+            <Text style={[S.sub, { color: C.onMark }]}>{busyStart ? Math.round((Date.now() - busyStart) / 1000) + ' שניות' : ''}</Text>
           </View>
         </View>
       ) : null}
+
+      {party ? <Confetti key={party} onDone={() => setParty(0)} /> : null}
 
       {toast ? (
         <View style={S.toast}>
