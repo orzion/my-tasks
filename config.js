@@ -5,9 +5,8 @@
 // מפתח Gemini חינמי מ-https://aistudio.google.com/apikey
 export const GEMINI_API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY || '';
 
-// המודל לקריאת הצילום. אם יפסיק לעבוד, האפליקציה תנסה אוטומטית את מודל הגיבוי.
-export const GEMINI_MODEL = 'gemini-3.5-flash';
-export const GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash';
+// מודלים לקריאת הצילום, לפי הסדר. אם אחד לא זמין, האפליקציה עוברת לבא בתור.
+export const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'];
 
 // הגדרות Firebase (סנכרון בין הטלפון למחשב). ריק = עובד בלי סנכרון.
 export const FIREBASE_CONFIG = {

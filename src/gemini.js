@@ -1,4 +1,4 @@
-import { GEMINI_API_KEY, GEMINI_MODEL, GEMINI_FALLBACK_MODEL } from '../config';
+import { GEMINI_API_KEY, GEMINI_MODELS } from '../config';
 import { dateKey } from './dates';
 
 const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -52,13 +52,15 @@ async function callModel(model, base64, mimeType) {
 // מקבל תמונה (base64) ומחזיר רשימת משימות
 export async function extractTasksFromImage(base64, mimeType = 'image/jpeg') {
   if (!hasGemini) throw new Error('חסר מפתח Gemini בקובץ config.js');
-  try {
-    return await callModel(GEMINI_MODEL, base64, mimeType);
-  } catch (e) {
-    // מודל לא קיים / נגמרה המכסה שלו → מנסים את מודל הגיבוי
-    if (GEMINI_FALLBACK_MODEL && [400, 404, 429, 503].includes(e.status)) {
-      return await callModel(GEMINI_FALLBACK_MODEL, base64, mimeType);
+  let first = null;
+  for (const model of GEMINI_MODELS) {
+    try {
+      return await callModel(model, base64, mimeType);
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) throw new Error('מפתח Gemini לא תקין — בדוק את GEMINI_API_KEY');
+      if (!e.status) throw e; // שגיאת רשת / תשובה לא תקינה — לא קשור למודל
+      first = first || e;    // המודל לא זמין / נגמרה המכסה שלו → מנסים את הבא
     }
-    throw e;
   }
+  throw first;
 }
