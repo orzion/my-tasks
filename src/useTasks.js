@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
@@ -15,7 +15,7 @@ const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).s
 export function useTasks() {
   const [mode, setMode] = useState('loading');
   const [user, setUser] = useState(null);
-  const [tasks, setTasks] = useState([]);
+  const [all, setTasks] = useState([]);
   const loaded = useRef(false);
 
   // התחלה: מחובר? אם לא — האם בחר לעבוד בלי סנכרון?
@@ -54,8 +54,8 @@ export function useTasks() {
 
   // מצב מקומי: שומרים בטלפון בכל שינוי
   useEffect(() => {
-    if (mode === 'local' && loaded.current) AsyncStorage.setItem(LOCAL_KEY, JSON.stringify(tasks)).catch(() => {});
-  }, [tasks, mode]);
+    if (mode === 'local' && loaded.current) AsyncStorage.setItem(LOCAL_KEY, JSON.stringify(all)).catch(() => {});
+  }, [all, mode]);
 
   const ref = (id) => doc(db, 'users', user.uid, 'tasks', id);
 
@@ -67,6 +67,16 @@ export function useTasks() {
       await b.commit();
     } else setTasks((prev) => [...prev, ...items]);
   };
+
+  // ספירות לאחור (דדליינים) נשמרות באותו מקום כמו המשימות, עם kind: 'deadline'
+  const addDeadline = async ({ t, d }) => {
+    const id = newId();
+    const item = { kind: 'deadline', t, d, created: Date.now() };
+    if (mode === 'cloud') await writeBatch(db).set(ref(id), item).commit();
+    else setTasks((prev) => [...prev, { id, ...item }]);
+  };
+  const deadlines = useMemo(() => all.filter((x) => x.kind === 'deadline').sort((a, b) => (a.d || '').localeCompare(b.d || '')), [all]);
+  const onlyTasks = useMemo(() => all.filter((x) => x.kind !== 'deadline'), [all]);
 
   const updateTask = async (id, patch) => {
     if (mode === 'cloud') await updateDoc(ref(id), patch);
@@ -94,5 +104,5 @@ export function useTasks() {
     else setMode(hasFirebase ? 'login' : 'local');
   };
 
-  return { mode, user, tasks, addTasks, updateTask, removeTasks, chooseLocal, logout };
+  return { mode, user, tasks: onlyTasks, deadlines, addDeadline, addTasks, updateTask, removeTasks, chooseLocal, logout };
 }

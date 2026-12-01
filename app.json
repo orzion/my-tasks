@@ -29,7 +29,8 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "name": "המשימות שלי",
-      "lang": "he"
+      "lang": "he",
+      "output": "single"
     },
     "plugins": [
       [
@@ -88,6 +89,9 @@
     "extra": {
       "supportsRTL": true,
       "forcesRTL": true
+    },
+    "experiments": {
+      "baseUrl": "/my-tasks"
     }
   }
 }

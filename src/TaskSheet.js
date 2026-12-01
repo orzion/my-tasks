@@ -10,7 +10,7 @@ const REMINDERS = [
 
 // חלון הוספה / עריכה של משימה
 // task עם id = עריכה; בלי id = משימה חדשה (אפשר עם ערכים ממולאים מראש)
-export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, onDelete }) {
+export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, onDelete, onPostpone }) {
   const { C, S } = useTheme();
   const isEdit = !!task?.id;
   const [t, setT] = useState('');
@@ -125,9 +125,12 @@ export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, 
                 <TextInput style={[S.input, { minHeight: 70, paddingTop: 10, textAlignVertical: 'top' }]} value={n} onChangeText={setN} multiline maxLength={1000} autoFocus={!!focusNotes} placeholder="פרטים, מה להביא, עם מי…" />
               </View>
               {err ? <Text style={[S.small, { color: C.acc }]}>{err}</Text> : null}
-              <View style={[S.row, S.gap8]}>
+              <View style={[S.row, S.gap8, { flexWrap: 'wrap' }]}>
                 <Pressable style={[S.btn, S.pri]} onPress={save}><Text style={S.priTxt}>שמור</Text></Pressable>
                 <Pressable style={[S.btn, S.ghost]} onPress={onClose}><Text style={S.ghostTxt}>ביטול</Text></Pressable>
+                {isEdit && !task.done && onPostpone ? (
+                  <Pressable style={[S.btn, S.ghost]} onPress={onPostpone}><Text style={S.ghostTxt}>↷ למחר</Text></Pressable>
+                ) : null}
                 <View style={S.grow} />
                 {isEdit ? (
                   <Pressable style={S.btn} onPress={() => (sure ? onDelete() : setSure(true))}>

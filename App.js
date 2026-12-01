@@ -3,6 +3,7 @@ import { ActivityIndicator, Animated, I18nManager, Platform, Pressable, ScrollVi
 import WeekBoard from './src/WeekBoard';
 import EmptyArt from './src/EmptyArt';
 import Stats from './src/Stats';
+import { DeadlineCards, DeadlineSheet } from './src/Deadlines';
 import * as Haptics from 'expo-haptics';
 import DoneTitle from './src/DoneTitle';
 import Confetti from './src/Confetti';
@@ -82,7 +83,8 @@ export default function App() {
 
 function Main() {
   const { C, S } = useTheme();
-  const { mode, user, tasks, addTasks, updateTask, removeTasks, chooseLocal, logout } = useTasks();
+  const { mode, user, tasks, deadlines, addDeadline, addTasks, updateTask, removeTasks, chooseLocal, logout } = useTasks();
+  const [dlEdit, setDlEdit] = useState(null); // ספירה לאחור בעריכה
   const [filter, setFilter] = useState('open');
   const [selDay, setSelDay] = useState(null); // יום שנבחר ברצועת הימים
   const [party, setParty] = useState(0); // קונפטי
@@ -159,6 +161,20 @@ function Main() {
         say(`🔁 הפעם הבאה נוספה: ${dayLabel(nd).join(' · ')}`, 4000);
       }
     }
+  };
+
+  // דחייה: מעביר משימה (או כמה) למחר / להיום, עם "בטל"
+  const moveTo = async (list, days) => {
+    const d = new Date(); d.setDate(d.getDate() + days);
+    const k = dateKey(d);
+    const before = list.map((t) => ({ id: t.id, d: t.d }));
+    for (const t of list) await updateTask(t.id, { d: k });
+    buzz('light');
+    const where = days === 0 ? 'להיום' : 'למחר';
+    say(list.length === 1 ? `↷ "${list[0].t}" הועברה ${where}` : `↷ ${list.length} משימות הועברו ${where}`, 6000, {
+      label: 'בטל',
+      fn: async () => { for (const b of before) await updateTask(b.id, { d: b.d }); },
+    });
   };
 
   // מחיקה בהחלקה, עם "בטל"
@@ -248,6 +264,7 @@ function Main() {
   if (mode === 'login') return <Login onSkip={chooseLocal} />;
 
   const pct = tasks.length ? doneCount / tasks.length : 0;
+  const lateList = tasks.filter((t) => !t.done && t.d && dueDate(t) < now);
   // השבוע הנוכחי, מיום ראשון עד שבת — כמו העמודות בדף
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(now);
@@ -260,6 +277,7 @@ function Main() {
     <View style={{ paddingTop: 10 }}>
       <Text style={S.h1}>המשימות שלי</Text>
       <Text style={S.dateLine}>יום {DAY_NAMES[now.getDay()]} · {now.getDate()}.{now.getMonth() + 1}</Text>
+      <DeadlineCards deadlines={deadlines} onOpen={setDlEdit} onAdd={setDlEdit} />
       {tasks.length ? (
         <View style={S.progRow}>
           <View style={S.progTrack}><View style={[S.progFill, { width: `${Math.max(4, Math.round(pct * 100))}%` }]} /></View>
@@ -310,6 +328,17 @@ function Main() {
       </View>
 
       {view === 'list' ? (<>
+      {lateList.length ? (
+        <View style={S.lateBanner}>
+          <Text style={S.lateTxt}>⚠️ {lateList.length === 1 ? 'משימה אחת באיחור' : `${lateList.length} משימות באיחור`}</Text>
+          <View style={[S.row, S.gap8]}>
+            {lateList.some((t) => t.d < todayKey) ? (
+              <Pressable style={S.miniBtn} onPress={() => moveTo(lateList.filter((t) => t.d < todayKey), 0)}><Text style={S.miniBtnTxt}>העבר להיום</Text></Pressable>
+            ) : null}
+            <Pressable style={S.miniBtn} onPress={() => moveTo(lateList, 1)}><Text style={S.miniBtnTxt}>↷ העבר הכל למחר</Text></Pressable>
+          </View>
+        </View>
+      ) : null}
       <View style={S.tabs}>
         {FILTERS.map(([k, l]) => {
           const n = k === 'open' ? openCount : k === 'done' ? doneCount : tasks.length;
@@ -366,10 +395,14 @@ function Main() {
         <Pressable style={S.grow} onPress={() => openEdit(t)}>
           <DoneTitle text={t.t} done={!!t.done} style={S.ti} doneStyle={S.tiDone} color={C.pink} />
           {catColor(t.cat) ? <Text style={[S.catLbl, { color: catColor(t.cat) }]}>● {catName(t.cat)}</Text> : null}
-          {t.n ? (
-            <Text style={S.note} numberOfLines={2}>{t.n}</Text>
-          ) : !t.done ? (
-            <Pressable onPress={() => openEdit(t, true)} hitSlop={8}><Text style={S.addNote}>✎ הוסף הערה</Text></Pressable>
+          {t.n ? <Text style={S.note} numberOfLines={2}>{t.n}</Text> : null}
+          {!t.done ? (
+            <View style={S.rowActs}>
+              {!t.n ? <Pressable onPress={() => openEdit(t, true)} hitSlop={8}><Text style={S.addNote}>✎ הערה</Text></Pressable> : null}
+              {t.d !== dateKey(new Date(now.getTime() + 864e5)) ? (
+                <Pressable onPress={() => !justSwiped() && moveTo([t], 1)} hitSlop={8}><Text style={S.addNote}>↷ למחר</Text></Pressable>
+              ) : null}
+            </View>
           ) : null}
           {t.sub && t.sub.length ? (
             <View style={{ marginTop: 6, gap: 2 }}>
@@ -482,6 +515,7 @@ function Main() {
           closeEdit();
         }}
         onDelete={async () => { const t = editing; setEditing(null); await deleteWithUndo(t); }}
+        onPostpone={async () => { const t = editing; setEditing(null); await moveTo([t], 1); }}
       />
 
       {busy ? (
@@ -493,6 +527,13 @@ function Main() {
           </View>
         </View>
       ) : null}
+
+      <DeadlineSheet
+        item={dlEdit}
+        onClose={() => setDlEdit(null)}
+        onSave={async (v) => { if (dlEdit.id) await updateTask(dlEdit.id, v); else await addDeadline(v); setDlEdit(null); }}
+        onDelete={async () => { await removeTasks([dlEdit.id]); setDlEdit(null); }}
+      />
 
       {recording ? (
         <VoiceRecorder
