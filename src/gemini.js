@@ -33,14 +33,16 @@ function nextWeekday(w) {
 const toDate = (x) =>
   /^\d{4}-\d\d-\d\d$/.test(x.d || '') ? x.d : Number.isInteger(x.w) && x.w >= 0 && x.w <= 6 ? nextWeekday(x.w) : '';
 
-const TIMEOUT_MS = 45000;
+const TIMEOUT_MS = 60000;
 
 async function callModel(model, base64, mimeType, lowThinking = true) {
   const generationConfig = { responseMimeType: 'application/json', temperature: 0 };
   // פחות "חשיבה" = תשובה מהירה הרבה יותר. מספיק לקריאת דף.
   if (lowThinking) generationConfig.thinkingConfig = { thinkingLevel: 'low' };
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  let timedOut = false;
+  const started = Date.now();
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, TIMEOUT_MS);
   let res;
   try {
     res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -53,8 +55,13 @@ async function callModel(model, base64, mimeType, lowThinking = true) {
       }),
     });
   } catch (e) {
-    const err = new Error(e.name === 'AbortError' ? `המודל ${model} לא ענה תוך ${TIMEOUT_MS / 1000} שניות` : 'אין חיבור לאינטרנט');
-    if (e.name === 'AbortError') err.status = 504;
+    const secs = Math.round((Date.now() - started) / 1000);
+    const err = new Error(
+      timedOut
+        ? `${model} לא ענה תוך ${TIMEOUT_MS / 1000} שניות`
+        : `שגיאת רשת מול ${model} אחרי ${secs} שניות (${e.name || ''}: ${e.message || e})`
+    );
+    err.network = true;
     throw err;
   } finally {
     clearTimeout(timer);
@@ -95,8 +102,8 @@ export async function extractTasksFromImage(base64, mimeType = 'image/jpeg') {
       return await callModel(model, base64, mimeType);
     } catch (e) {
       if (e.status === 401 || e.status === 403) throw new Error('מפתח Gemini לא תקין — בדוק את GEMINI_API_KEY');
-      if (!e.status) throw e; // שגיאת רשת / תשובה לא תקינה — לא קשור למודל
-      first = first || e;    // המודל לא זמין / נגמרה המכסה שלו → מנסים את הבא
+      if (!e.status && !e.network) throw e; // התשובה לא הייתה JSON תקין
+      first = first || e; // המודל לא זמין / נגמרה המכסה / לא ענה → מנסים את הבא
     }
   }
   throw first;
