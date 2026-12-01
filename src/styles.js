@@ -5,17 +5,27 @@ const RTL = I18nManager.isRTL;
 export const ROW = RTL ? 'row' : 'row-reverse';
 const TXT = RTL ? {} : { textAlign: 'right' };
 
+// העיצוב לקוח מהדף שעל הקיר: נייר, דיו כחול כהה, טוש ורוד לימים ומרקר צהוב לשעות
 export const C = {
-  bg: '#ffffff', ink: '#17191f', mut: '#6b6f78', line: '#e7e7ec', card: '#f5f5f7',
-  acc: '#e5482d', accBg: '#fdecea', ok: '#1f8a4c', okBg: '#eef8f1', hi: '#ffe066', page: '#f3f3f6',
+  paper: '#fffdf8', bg: '#ffffff', ink: '#1f2347', mut: '#7a7d93', line: '#ebe5d6', card: '#f6f2e8',
+  pink: '#e0397b', pinkBg: '#fde8f1', yellow: '#ffe14d', late: '#d93a2b', lateBg: '#ffd9d3',
+  acc: '#e0397b', ok: '#e0397b',
 };
 
-export const S = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: C.page },
+export const F = {
+  marker: 'AmaticSC_700Bold',
+  regular: 'Rubik_400Regular',
+  medium: 'Rubik_500Medium',
+  bold: 'Rubik_700Bold',
+};
+
+const raw = {
+  safe: { flex: 1, backgroundColor: C.paper },
   wrap: { flex: 1, width: '100%', maxWidth: 820, alignSelf: 'center' },
-  pad: { paddingHorizontal: 16 },
-  h1: { fontSize: 34, fontWeight: '700', color: C.ink, writingDirection: 'rtl', ...TXT },
-  sub: { fontSize: 15, color: C.mut, marginTop: 2, writingDirection: 'rtl', ...TXT },
+  pad: { paddingHorizontal: 18 },
+  h1: { fontFamily: F.marker, fontSize: 52, lineHeight: 58, color: C.ink, writingDirection: 'rtl', ...TXT },
+  h3: { fontFamily: F.marker, fontSize: 34, lineHeight: 40, color: C.ink, writingDirection: 'rtl', ...TXT },
+  sub: { fontSize: 15, color: C.mut, writingDirection: 'rtl', ...TXT },
   txt: { color: C.ink, fontSize: 16, writingDirection: 'rtl', ...TXT },
   muted: { color: C.mut },
   small: { fontSize: 13, color: C.mut, writingDirection: 'rtl', ...TXT },
@@ -23,75 +33,100 @@ export const S = StyleSheet.create({
   gap8: { gap: 8 },
   grow: { flex: 1 },
 
-  btn: { minHeight: 46, borderRadius: 12, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
-  pri: { backgroundColor: C.acc },
-  priTxt: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  ghost: { borderWidth: 1.5, borderColor: C.line },
+  // כפתורים כלליים (גם בחלונות)
+  btn: { minHeight: 48, borderRadius: 12, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
+  pri: { backgroundColor: C.ink },
+  priTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  ghost: { borderWidth: 2, borderColor: C.ink },
   ghostTxt: { color: C.ink, fontSize: 16, fontWeight: '500' },
-  link: { color: C.acc, fontSize: 15, paddingHorizontal: 8, paddingVertical: 10 },
-
-  chip: { borderWidth: 1.5, borderColor: C.line, borderRadius: 99, paddingHorizontal: 14, minHeight: 38, justifyContent: 'center' },
+  link: { color: C.pink, fontSize: 15, paddingHorizontal: 6, paddingVertical: 10, fontWeight: '500' },
+  chip: { borderWidth: 2, borderColor: C.line, borderRadius: 99, paddingHorizontal: 14, minHeight: 38, justifyContent: 'center', backgroundColor: C.bg },
   chipOn: { backgroundColor: C.ink, borderColor: C.ink },
   chipTxt: { fontSize: 15, color: C.ink },
   chipTxtOn: { color: '#fff' },
 
-  // טבלה
-  thead: { flexDirection: ROW, borderBottomWidth: 2, borderBottomColor: C.ink, paddingVertical: 8, marginTop: 12 },
-  th: { fontSize: 13, color: C.mut, fontWeight: '500', writingDirection: 'rtl', ...TXT },
-  tr: { flexDirection: ROW, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 10, gap: 8 },
-  trDone: { backgroundColor: C.okBg },
-  cStatus: { width: 92 },
-  cTask: { flex: 1 },
-  cDay: { width: 74 },
-  cTime: { width: 54 },
-  ti: { fontSize: 16, fontWeight: '500', color: C.ink, writingDirection: 'rtl', ...TXT },
-  tiDone: { textDecorationLine: 'line-through', color: C.mut },
-  late: { color: C.acc, fontSize: 12, fontWeight: '600', writingDirection: 'rtl', ...TXT },
-  time: { fontSize: 17, fontWeight: '600', color: C.ink, fontVariant: ['tabular-nums'], ...TXT },
+  // ===== ראש המסך =====
+  dateLine: { fontSize: 15, color: C.mut, marginTop: -4, writingDirection: 'rtl', ...TXT },
+  progRow: { flexDirection: ROW, alignItems: 'center', gap: 10, marginTop: 12 },
+  progTrack: { flex: 1, height: 12, borderRadius: 6, backgroundColor: C.card, overflow: 'hidden', transform: [{ rotate: '-0.6deg' }] },
+  progFill: { height: 12, borderRadius: 6, backgroundColor: C.yellow },
+  progTxt: { fontSize: 14, color: C.ink, fontWeight: '500' },
 
-  st: { borderRadius: 99, borderWidth: 1.5, borderColor: C.mut, paddingHorizontal: 8, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
-  stDone: { backgroundColor: C.ok, borderColor: C.ok },
-  stLate: { borderColor: C.acc },
-  stTxt: { fontSize: 13, fontWeight: '600', color: C.mut },
+  // רצועת הימים א׳–ש׳, כמו בראש הדף
+  week: { flexDirection: ROW, justifyContent: 'space-between', marginTop: 18 },
+  dayCol: { alignItems: 'center', gap: 2, minWidth: 42, paddingVertical: 4 },
+  dayLetter: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
+  dayToday: { backgroundColor: C.yellow },
+  daySel: { borderColor: C.ink },
+  dayLetterTxt: { fontFamily: F.marker, fontSize: 30, lineHeight: 36, color: C.pink },
+  dayNum: { fontSize: 12, color: C.mut },
+  dayDots: { flexDirection: 'row', gap: 3, height: 6 },
+  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: C.ink },
+
+  // כפתור הצילום: פתק צהוב מודבק
+  actions: { flexDirection: ROW, alignItems: 'stretch', gap: 10, marginTop: 18 },
+  sticky: { flex: 1, minHeight: 64, backgroundColor: C.yellow, borderRadius: 6, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-1.2deg' }],
+    shadowColor: '#7a6400', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
+  stickyTxt: { fontFamily: F.marker, fontSize: 32, lineHeight: 38, color: C.ink },
+  sqBtn: { width: 64, minHeight: 64, borderRadius: 14, borderWidth: 2, borderColor: C.ink, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
+  sqBtnTxt: { fontSize: 24, color: C.ink },
+
+  // סינון: מילים בטוש עם קו מרקר מתחת לנבחר
+  tabs: { flexDirection: ROW, gap: 22, marginTop: 20, borderBottomWidth: 1.5, borderBottomColor: C.line },
+  tab: { paddingBottom: 6, minHeight: 44, justifyContent: 'flex-end' },
+  tabTxt: { fontFamily: F.marker, fontSize: 28, lineHeight: 32, color: C.mut },
+  tabTxtOn: { color: C.ink },
+  tabMark: { position: 'absolute', left: -4, right: -4, bottom: 4, height: 10, backgroundColor: C.pink, opacity: 0.28, borderRadius: 3, transform: [{ rotate: '-1deg' }] },
+
+  // כותרת יום
+  secHead: { flexDirection: ROW, alignItems: 'center', gap: 10, paddingTop: 22, paddingBottom: 4 },
+  secBadge: { width: 40, height: 40, borderRadius: 20, borderWidth: 2.5, borderColor: C.pink, alignItems: 'center', justifyContent: 'center' },
+  secBadgeTxt: { fontFamily: F.marker, fontSize: 28, lineHeight: 34, color: C.pink },
+  secTitle: { fontFamily: F.marker, fontSize: 32, lineHeight: 38, color: C.ink, writingDirection: 'rtl', ...TXT },
+
+  // שורת משימה על "דף שורות"
+  taskRow: { flexDirection: ROW, alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: 1.5, borderBottomColor: C.line },
+  timeCol: { width: 64, alignItems: 'center' },
+  timeMark: { backgroundColor: C.yellow, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 3, transform: [{ rotate: '-2deg' }] },
+  timeMarkLate: { backgroundColor: C.lateBg },
+  timeTxt: { fontSize: 17, color: C.ink, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  allDay: { fontFamily: F.marker, fontSize: 22, lineHeight: 26, color: C.mut },
+  ti: { fontSize: 17, color: C.ink, fontWeight: '500', writingDirection: 'rtl', ...TXT },
+  tiDone: { textDecorationLine: 'line-through', textDecorationColor: C.pink, color: C.mut },
+  note: { fontSize: 14, color: C.mut, marginTop: 2, writingDirection: 'rtl', ...TXT },
+  addNote: { fontSize: 13, color: C.mut, marginTop: 3, writingDirection: 'rtl', ...TXT },
+  late: { color: C.late, fontSize: 12, fontWeight: '700', marginTop: 3, writingDirection: 'rtl', ...TXT },
+  check: { width: 38, height: 38, borderRadius: 19, borderWidth: 2.5, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' },
+  checkDone: { backgroundColor: C.pink, borderColor: C.pink },
+  checkLate: { borderColor: C.late },
+  checkTxt: { color: '#fff', fontSize: 20, fontWeight: '700', marginTop: -1 },
+  checkLbl: { fontSize: 11, color: C.mut, marginTop: 3, textAlign: 'center' },
 
   empty: { alignItems: 'center', paddingVertical: 48, gap: 6 },
+  footer: { paddingVertical: 28, gap: 2 },
 
   // חלונות
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: C.bg, borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 20, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  h3: { fontSize: 22, fontWeight: '700', color: C.ink, writingDirection: 'rtl', ...TXT },
+  overlay: { flex: 1, backgroundColor: 'rgba(31,35,71,0.45)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: C.paper, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
   label: { fontSize: 14, color: C.mut, marginBottom: 4, writingDirection: 'rtl', ...TXT },
-  input: { borderWidth: 1.5, borderColor: C.line, borderRadius: 10, backgroundColor: C.card, paddingHorizontal: 12, minHeight: 46, justifyContent: 'center', fontSize: 16, color: C.ink, writingDirection: 'rtl', ...TXT },
+  input: { borderWidth: 2, borderColor: C.line, borderRadius: 10, backgroundColor: C.bg, paddingHorizontal: 12, minHeight: 48, justifyContent: 'center', fontSize: 16, color: C.ink, writingDirection: 'rtl', ...TXT },
   inputText: { fontSize: 16, color: C.ink, writingDirection: 'rtl', ...TXT },
   fieldRow: { flexDirection: ROW, alignItems: 'center', gap: 6 },
 
   toast: { position: 'absolute', left: 16, right: 16, bottom: 20, backgroundColor: C.ink, borderRadius: 14, padding: 14, flexDirection: ROW, alignItems: 'center', gap: 10, maxWidth: 520, alignSelf: 'center' },
   toastTxt: { color: '#fff', fontSize: 15, flex: 1, writingDirection: 'rtl', ...TXT },
-  busy: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(20,20,30,0.35)', alignItems: 'center', justifyContent: 'center', gap: 12 },
-  // ===== עיצוב מסך ראשי =====
-  card: { backgroundColor: C.bg, borderRadius: 16, padding: 14 },
-  progressTrack: { height: 8, borderRadius: 99, backgroundColor: C.line, overflow: 'hidden', marginTop: 10 },
-  progressFill: { height: 8, borderRadius: 99, backgroundColor: C.ok },
-  iconBtn: { width: 54, minHeight: 54, borderRadius: 14, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: C.line },
-  iconBtnTxt: { fontSize: 22, color: C.ink },
-  bigBtn: { flex: 1, minHeight: 54, borderRadius: 14, backgroundColor: C.acc, alignItems: 'center', justifyContent: 'center', flexDirection: ROW, gap: 8 },
-  seg: { flexDirection: ROW, backgroundColor: '#e6e6eb', borderRadius: 12, padding: 3 },
-  segItem: { flex: 1, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  segOn: { backgroundColor: C.bg, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
-  segTxt: { fontSize: 15, color: C.mut, fontWeight: '500' },
-  segTxtOn: { color: C.ink, fontWeight: '700' },
-  secHead: { flexDirection: ROW, alignItems: 'baseline', gap: 8, paddingTop: 18, paddingBottom: 8 },
-  secTitle: { fontSize: 18, fontWeight: '700', color: C.ink, writingDirection: 'rtl', ...TXT },
-  taskCard: { backgroundColor: C.bg, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 12, marginBottom: 8, flexDirection: ROW, alignItems: 'center', gap: 12, borderStartWidth: 4, borderStartColor: 'transparent' },
-  taskLate: { borderStartColor: C.acc },
-  taskDone: { opacity: 0.55 },
-  timeBox: { width: 54, alignItems: 'center' },
-  timeTxt: { fontSize: 18, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
-  allDay: { fontSize: 12, color: C.mut, textAlign: 'center' },
-  pill: { borderRadius: 99, paddingHorizontal: 12, minHeight: 34, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: C.line, backgroundColor: C.bg },
-  pillDone: { backgroundColor: C.ok, borderColor: C.ok },
-  pillLate: { borderColor: C.acc, backgroundColor: C.accBg },
-  pillTxt: { fontSize: 13, fontWeight: '600', color: C.mut },
-  addNote: { fontSize: 13, color: C.acc, marginTop: 2, writingDirection: 'rtl', ...TXT },
-  busyCard: { backgroundColor: C.bg, borderRadius: 18, padding: 28, alignItems: 'center', gap: 10, minWidth: 220, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 20, elevation: 6 },
-});
+  busy: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(31,35,71,0.35)', alignItems: 'center', justifyContent: 'center' },
+  busyCard: { backgroundColor: C.yellow, borderRadius: 6, padding: 28, alignItems: 'center', gap: 8, minWidth: 230, transform: [{ rotate: '-1.5deg' }],
+    shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 16, elevation: 8 },
+};
+
+// גופנים מותאמים לא עובדים עם fontWeight באנדרואיד — בוחרים קובץ גופן לפי המשקל
+for (const st of Object.values(raw)) {
+  if (st.fontSize && !st.fontFamily) {
+    const w = String(st.fontWeight || '400');
+    st.fontFamily = w === '700' || w === 'bold' || w === '600' ? F.bold : w === '500' ? F.medium : F.regular;
+    delete st.fontWeight;
+  }
+}
+
+export const S = StyleSheet.create(raw);

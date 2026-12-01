@@ -18,7 +18,12 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "permissions": ["CAMERA", "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "VIBRATE"]
+      "permissions": [
+        "CAMERA",
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -26,13 +31,28 @@
       "lang": "he"
     },
     "plugins": [
-      ["expo-notifications", { "color": "#E5482D" }],
-      ["expo-image-picker", {
-        "cameraPermission": "האפליקציה צריכה את המצלמה כדי לצלם דפי משימות.",
-        "photosPermission": "האפליקציה צריכה גישה לתמונות כדי לקרוא דפי משימות מהגלריה."
-      }],
-      ["expo-localization", { "supportsRTL": true, "forcesRTL": true }],
-      "@react-native-community/datetimepicker"
+      [
+        "expo-notifications",
+        {
+          "color": "#E5482D"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "האפליקציה צריכה את המצלמה כדי לצלם דפי משימות.",
+          "photosPermission": "האפליקציה צריכה גישה לתמונות כדי לקרוא דפי משימות מהגלריה."
+        }
+      ],
+      [
+        "expo-localization",
+        {
+          "supportsRTL": true,
+          "forcesRTL": true
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-font"
     ],
     "extra": {
       "supportsRTL": true,
