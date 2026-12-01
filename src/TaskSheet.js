@@ -9,7 +9,9 @@ const REMINDERS = [
 ];
 
 // חלון הוספה / עריכה של משימה
-export default function TaskSheet({ task, visible, onClose, onSave, onDelete }) {
+// task עם id = עריכה; בלי id = משימה חדשה (אפשר עם ערכים ממולאים מראש)
+export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, onDelete }) {
+  const isEdit = !!task?.id;
   const [t, setT] = useState('');
   const [d, setD] = useState('');
   const [tm, setTm] = useState('');
@@ -20,7 +22,7 @@ export default function TaskSheet({ task, visible, onClose, onSave, onDelete }) 
 
   useEffect(() => {
     if (!visible) return;
-    setT(task?.t || ''); setD(task ? task.d : dateKey(new Date())); setTm(task?.tm || '');
+    setT(task?.t || ''); setD(task ? task.d || '' : dateKey(new Date())); setTm(task?.tm || '');
     setRem(task?.rem ?? 10); setN(task?.n || ''); setSure(false); setErr('');
   }, [visible, task]);
 
@@ -37,14 +39,22 @@ export default function TaskSheet({ task, visible, onClose, onSave, onDelete }) 
         <Pressable style={S.overlay} onPress={onClose}>
           <Pressable style={S.sheet} onPress={() => {}}>
             <ScrollView contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled">
-              <Text style={S.h3}>{task ? 'עריכת משימה' : 'משימה חדשה'}</Text>
+              <Text style={S.h3}>{isEdit ? 'עריכת משימה' : 'משימה חדשה'}</Text>
               <View>
                 <Text style={S.label}>מה צריך לעשות</Text>
-                <TextInput style={S.input} value={t} onChangeText={setT} maxLength={200} autoFocus={!task} />
+                <TextInput style={S.input} value={t} onChangeText={setT} maxLength={200} autoFocus={!isEdit && !focusNotes} />
               </View>
               <View style={[S.row, S.gap8]}>
                 <View style={S.grow}><Text style={S.label}>יום</Text><DateTimeField mode="date" value={d} onChange={setD} /></View>
                 <View style={S.grow}><Text style={S.label}>שעה</Text><DateTimeField mode="time" value={tm} onChange={setTm} /></View>
+              </View>
+              <View style={[S.row, S.gap8, { flexWrap: 'wrap' }]}>
+                <Pressable style={[S.chip, !d && S.chipOn]} onPress={() => setD(d ? '' : dateKey(new Date()))}>
+                  <Text style={[S.chipTxt, !d && S.chipTxtOn]}>בלי יום</Text>
+                </Pressable>
+                <Pressable style={[S.chip, !tm && S.chipOn]} onPress={() => setTm(tm ? '' : '09:00')}>
+                  <Text style={[S.chipTxt, !tm && S.chipTxtOn]}>בלי שעה</Text>
+                </Pressable>
               </View>
               <View>
                 <Text style={S.label}>תזכורת</Text>
@@ -59,14 +69,14 @@ export default function TaskSheet({ task, visible, onClose, onSave, onDelete }) 
               </View>
               <View>
                 <Text style={S.label}>הערות</Text>
-                <TextInput style={[S.input, { minHeight: 70, paddingTop: 10, textAlignVertical: 'top' }]} value={n} onChangeText={setN} multiline maxLength={1000} />
+                <TextInput style={[S.input, { minHeight: 70, paddingTop: 10, textAlignVertical: 'top' }]} value={n} onChangeText={setN} multiline maxLength={1000} autoFocus={!!focusNotes} placeholder="פרטים, מה להביא, עם מי…" />
               </View>
               {err ? <Text style={[S.small, { color: C.acc }]}>{err}</Text> : null}
               <View style={[S.row, S.gap8]}>
                 <Pressable style={[S.btn, S.pri]} onPress={save}><Text style={S.priTxt}>שמור</Text></Pressable>
                 <Pressable style={[S.btn, S.ghost]} onPress={onClose}><Text style={S.ghostTxt}>ביטול</Text></Pressable>
                 <View style={S.grow} />
-                {task ? (
+                {isEdit ? (
                   <Pressable style={S.btn} onPress={() => (sure ? onDelete() : setSure(true))}>
                     <Text style={[S.ghostTxt, { color: C.acc }]}>{sure ? 'בטוח? לחץ שוב' : 'מחק'}</Text>
                   </Pressable>

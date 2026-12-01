@@ -6,6 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useTasks } from './src/useTasks';
 import Login from './src/Login';
 import TaskSheet from './src/TaskSheet';
+import ScanResult from './src/ScanResult';
 import { extractTasksFromImage, hasGemini } from './src/gemini';
 import { rescheduleAll, setupNotifications } from './src/notify';
 import { DAY_NAMES, dayLabel, dueDate } from './src/dates';
@@ -34,7 +35,17 @@ export default function App() {
 function Main() {
   const { mode, user, tasks, addTasks, updateTask, removeTasks, chooseLocal, logout } = useTasks();
   const [filter, setFilter] = useState('open');
-  const [editing, setEditing] = useState(null); // null | 'new' | task
+  const [editing, setEditing] = useState(null); // null | 'new' | {draft} | task
+  const [focusNotes, setFocusNotes] = useState(false);
+  const [scan, setScan] = useState(null); // תוצאת הצילום האחרון לפופאפ
+  const pendingScan = useRef(null); // הפופאפ מוסתר בזמן הוספה ידנית ונפתח שוב אחריה
+  const openEdit = (t, notes = false) => { setFocusNotes(notes); setEditing(t); };
+  const closeEdit = () => {
+    setEditing(null);
+    const p = pendingScan.current;
+    pendingScan.current = null;
+    if (p && p.unclear.length) setScan(p);
+  };
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
   const [now, setNow] = useState(new Date());
@@ -70,7 +81,7 @@ function Main() {
     if (!hasGemini) { say('כדי לצלם דפים צריך מפתח Gemini בקובץ config.js (ראה מדריך).', 7000); return; }
     try {
       let res;
-      const opts = { mediaTypes: ['images'], quality: 0.5, base64: true };
+      const opts = { mediaTypes: ['images'], quality: 0.8, base64: true };
       if (fromGallery || Platform.OS === 'web') {
         res = await ImagePicker.launchImageLibraryAsync(opts);
       } else {
@@ -81,11 +92,11 @@ function Main() {
       if (res.canceled || !res.assets?.[0]?.base64) return;
       setBusy(true);
       const a = res.assets[0];
-      const found = await extractTasksFromImage(a.base64, a.mimeType || 'image/jpeg');
-      if (!found.length) { say('לא מצאתי משימות בתמונה — נסה לצלם שוב, קרוב וחד יותר.'); return; }
-      await addTasks(found);
+      const { tasks: found, unclear } = await extractTasksFromImage(a.base64, a.mimeType || 'image/jpeg');
+      if (!found.length && !unclear.length) { say('לא מצאתי משימות בתמונה — נסה לצלם שוב, קרוב וחד יותר.'); return; }
+      if (found.length) await addTasks(found);
       setFilter('open');
-      say(`✓ נוספו ${found.length} משימות: ${found.slice(0, 3).map((x) => x.t).join(' · ')}${found.length > 3 ? ' ועוד' : ''}`, 7000);
+      setScan({ tasks: found, unclear });
     } catch (e) {
       say(e.status === 429 ? 'נגמרה המכסה החינמית של Gemini לעכשיו — נסה שוב בעוד דקה.' : 'קריאת התמונה נכשלה: ' + (e.message || e), 7000);
     } finally { setBusy(false); }
@@ -110,7 +121,7 @@ function Main() {
         {Platform.OS !== 'web' ? (
           <Pressable style={[S.btn, S.ghost]} onPress={() => scanPage(true)}><Text style={S.ghostTxt}>מהגלריה</Text></Pressable>
         ) : null}
-        <Pressable style={[S.btn, S.ghost]} onPress={() => setEditing('new')}><Text style={S.ghostTxt}>+ משימה</Text></Pressable>
+        <Pressable style={[S.btn, S.ghost]} onPress={() => openEdit('new')}><Text style={S.ghostTxt}>+ משימה</Text></Pressable>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[S.row, S.gap8]}>
@@ -151,9 +162,13 @@ function Main() {
             <Text style={[S.stTxt, t.done && { color: '#fff' }, late && { color: C.acc }]}>{t.done ? '✓ בוצע' : 'לא בוצע'}</Text>
           </Pressable>
         </View>
-        <Pressable style={S.cTask} onPress={() => setEditing(t)}>
+        <Pressable style={S.cTask} onPress={() => openEdit(t)}>
           <Text style={[S.ti, t.done && S.tiDone]}>{t.t}</Text>
-          {t.n ? <Text style={S.small} numberOfLines={2}>{t.n}</Text> : null}
+          {t.n ? (
+            <Text style={S.small} numberOfLines={3}>📝 {t.n}</Text>
+          ) : (
+            <Pressable onPress={() => openEdit(t, true)} hitSlop={8}><Text style={[S.small, { color: C.acc }]}>+ הערה</Text></Pressable>
+          )}
           {late ? <Text style={S.late}>באיחור</Text> : null}
         </Pressable>
         <View style={S.cDay}>
@@ -202,13 +217,24 @@ function Main() {
       <TaskSheet
         visible={!!editing}
         task={editing === 'new' ? null : editing}
-        onClose={() => setEditing(null)}
+        focusNotes={focusNotes}
+        onClose={closeEdit}
         onSave={async (v) => {
-          if (editing === 'new') await addTasks([v]);
+          if (editing === 'new' || !editing.id) await addTasks([v]);
           else await updateTask(editing.id, v);
-          setEditing(null);
+          closeEdit();
         }}
         onDelete={async () => { await removeTasks([editing.id]); setEditing(null); }}
+      />
+
+      <ScanResult
+        result={scan}
+        onClose={() => setScan(null)}
+        onAddManual={(x) => {
+          pendingScan.current = scan ? { ...scan, unclear: scan.unclear.filter((u) => u !== x) } : null;
+          setScan(null);
+          openEdit({ t: x.text || '', d: x.d || '', tm: '', n: x.where ? 'מהדף: ' + x.where : '' });
+        }}
       />
 
       {busy ? (

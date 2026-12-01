@@ -11,7 +11,7 @@ export default function DateTimeField({ mode, value, onChange }) {
       : (() => { const d = new Date(); const [h, m] = value.split(':').map(Number); d.setHours(h, m, 0, 0); return d; })()
     : new Date();
 
-  const label = value ? (mode === 'date' ? dayLabel(value).join(' · ') : value) : mode === 'date' ? 'בחר יום' : 'בלי שעה';
+  const label = value ? (mode === 'date' ? dayLabel(value).join(' · ') : value) : mode === 'date' ? 'בלי יום' : 'בלי שעה';
   const apply = (d) => onChange(mode === 'date' ? dateKey(d) : timeKey(d));
 
   if (Platform.OS === 'ios') {

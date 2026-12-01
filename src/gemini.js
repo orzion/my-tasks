@@ -7,16 +7,31 @@ export const hasGemini = !!GEMINI_API_KEY;
 
 function buildPrompt() {
   const now = new Date();
-  return (
-    `Today is ${dateKey(now)} (${DAYS_EN[now.getDay()]}). ` +
-    'The image is a photo of a task sheet, usually in Hebrew. Extract every task on it. ' +
-    'Return ONLY a JSON array of objects: ' +
-    '{"t": short task title in the sheet\'s language, "d": "YYYY-MM-DD" or "", "tm": "HH:MM" (24h) or "", "n": extra details or ""}. ' +
-    'If only a weekday is written, use its next occurrence from today (today counts). ' +
-    'If a date has no year, use the nearest upcoming one. Never invent dates or times that are not on the sheet. ' +
-    'If there are no tasks, return [].'
-  );
+  return [
+    `Today is ${dateKey(now)} (${DAYS_EN[now.getDay()]}).`,
+    'The image is a photo of a task sheet, usually handwritten in Hebrew.',
+    'It is often a weekly planner: columns headed by Hebrew day letters א (Sunday, w=0), ב (Monday, w=1), ג (w=2), ד (w=3), ה (w=4), ו (Friday, w=5), ש (Saturday, w=6), usually ordered right-to-left.',
+    'Every item inside a day column belongs to that weekday: set "w" to that day number.',
+    'Items that are not in a day column (for example a numbered list of general tasks at the bottom, or a note at the side) get "w": null.',
+    'Times look like "9:00", "11:00-12:00" or "17:30" (often highlighted). Use the START time as "tm" (HH:MM, 24h); if there is a range, put it in "n". No time written → "tm": "".',
+    'If an exact calendar date is written (like 3.12), put it in "d" as YYYY-MM-DD (nearest upcoming), otherwise "d": "".',
+    '"t" = the task title in Hebrew, exactly as written (only fix obvious spelling). "n" = any other details written with that item, otherwise "".',
+    'VERY IMPORTANT — handwriting: include an item in "tasks" ONLY if you can read it confidently. Never guess or invent words.',
+    'If you can see that something is written but cannot read it reliably, do NOT put it in "tasks": put it in "unclear" with',
+    '"where" = where it is on the sheet, in short Hebrew (for example "עמודת יום ג׳, שורה שנייה" or "רשימה למטה, סעיף 3"), "w" = its weekday number or null, and "text" = only the words you could read (or "").',
+    'Return ONLY JSON in this shape: {"tasks":[{"t":"","w":null,"d":"","tm":"","n":""}],"unclear":[{"where":"","w":null,"text":""}]}',
+  ].join('\n');
 }
+
+// מספר יום בשבוע (0=ראשון) → התאריך הקרוב (כולל היום)
+function nextWeekday(w) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + ((w - d.getDay() + 7) % 7));
+  return dateKey(d);
+}
+const toDate = (x) =>
+  /^\d{4}-\d\d-\d\d$/.test(x.d || '') ? x.d : Number.isInteger(x.w) && x.w >= 0 && x.w <= 6 ? nextWeekday(x.w) : '';
 
 async function callModel(model, base64, mimeType) {
   const res = await fetch(
@@ -38,18 +53,23 @@ async function callModel(model, base64, mimeType) {
   }
   const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
   const json = JSON.parse(text.replace(/^```(json)?|```$/g, '').trim());
-  const list = Array.isArray(json) ? json : json?.tasks || [];
-  return list
-    .filter((x) => x && x.t)
+  const rawTasks = Array.isArray(json) ? json : json?.tasks || [];
+  const rawUnclear = Array.isArray(json?.unclear) ? json.unclear : [];
+  const tasks = rawTasks
+    .filter((x) => x && String(x.t || '').trim())
     .map((x) => ({
-      t: String(x.t).slice(0, 200),
-      d: /^\d{4}-\d\d-\d\d$/.test(x.d || '') ? x.d : '',
-      tm: /^\d\d:\d\d$/.test(x.tm || '') ? x.tm : '',
-      n: String(x.n || '').slice(0, 1000),
+      t: String(x.t).trim().slice(0, 200),
+      d: toDate(x),
+      tm: /^\d{1,2}:\d\d$/.test(x.tm || '') ? x.tm.padStart(5, '0') : '',
+      n: String(x.n || '').trim().slice(0, 1000),
     }));
+  const unclear = rawUnclear
+    .filter((x) => x && (x.where || x.text))
+    .map((x) => ({ where: String(x.where || '').slice(0, 120), text: String(x.text || '').slice(0, 200), d: toDate(x) }));
+  return { tasks, unclear };
 }
 
-// מקבל תמונה (base64) ומחזיר רשימת משימות
+// מקבל תמונה (base64) ומחזיר { tasks: משימות שנקראו, unclear: דברים שלא הצלחנו לקרוא }
 export async function extractTasksFromImage(base64, mimeType = 'image/jpeg') {
   if (!hasGemini) throw new Error('חסר מפתח Gemini בקובץ config.js');
   let first = null;
