@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, I18nManager, Platform, Pressable, SectionList, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, I18nManager, Platform, Pressable, ScrollView, SectionList, Text, View } from 'react-native';
+import WeekBoard from './src/WeekBoard';
+import EmptyArt from './src/EmptyArt';
 import * as Haptics from 'expo-haptics';
 import DoneTitle from './src/DoneTitle';
 import Confetti from './src/Confetti';
@@ -15,7 +17,8 @@ import TaskSheet from './src/TaskSheet';
 import SwipeRow, { justSwiped } from './src/SwipeRow';
 import DateTimeField from './src/DateTimeField';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { extractTasksFromImages, hasGemini } from './src/gemini';
+import { extractTasksFromAudio, extractTasksFromImages, hasGemini } from './src/gemini';
+import VoiceRecorder, { canRecord } from './src/VoiceRecorder';
 import { rescheduleAll, setupNotifications } from './src/notify';
 import { DAY_NAMES, dateKey, dayLabel, dueDate, nextOccurrence, parseDate, repeatLabel } from './src/dates';
 import { hasFirebase } from './src/firebase';
@@ -81,11 +84,17 @@ function Main() {
   const [filter, setFilter] = useState('open');
   const [selDay, setSelDay] = useState(null); // יום שנבחר ברצועת הימים
   const [party, setParty] = useState(0); // קונפטי
+  const [view, setView] = useState('list'); // 'list' | 'week'
+  const [weekOffset, setWeekOffset] = useState(0);
+  useEffect(() => { AsyncStorage.getItem('my-tasks:view').then((v) => v && setView(v)).catch(() => {}); }, []);
+  const changeView = (v) => { setView(v); AsyncStorage.setItem('my-tasks:view', v).catch(() => {}); };
   const [editing, setEditing] = useState(null); // null | 'new' | {draft} | task
   const [focusNotes, setFocusNotes] = useState(false);
   const openEdit = (t, notes = false) => { if (justSwiped()) return; setFocusNotes(notes); setEditing(t); };
   const closeEdit = () => setEditing(null);
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState('קורא את הדף…');
+  const [recording, setRecording] = useState(false);
   const [busyStart, setBusyStart] = useState(0);
   const [, setTick] = useState(0);
   useEffect(() => { if (!busy) return; const i = setInterval(() => setTick((x) => x + 1), 1000); return () => clearInterval(i); }, [busy]);
@@ -141,7 +150,7 @@ function Main() {
       const nd = nextOccurrence(t.d, t.rep);
       const exists = tasks.some((x) => (x.series || x.id) === series && x.d === nd && x.id !== t.id);
       if (!exists) {
-        await addTasks([{ t: t.t, d: nd, tm: t.tm, n: t.n, rem: t.rem, rep: t.rep, cat: t.cat, series }]);
+        await addTasks([{ t: t.t, d: nd, tm: t.tm, n: t.n, rem: t.rem, rep: t.rep, cat: t.cat, sub: (t.sub || []).map((x) => ({ ...x, done: false })), series }]);
         say(`🔁 הפעם הבאה נוספה: ${dayLabel(nd).join(' · ')}`, 4000);
       }
     }
@@ -188,6 +197,7 @@ function Main() {
         res = await ImagePicker.launchCameraAsync(opts);
       }
       if (res.canceled || !res.assets?.[0]?.uri) return;
+      setBusyLabel('קורא את הדף…');
       setBusy(true);
       setBusyStart(Date.now());
       const images = await prepareImages(res.assets[0]);
@@ -203,6 +213,29 @@ function Main() {
       say(`✓ נוספו ${found.length} משימות` + (unclear.length ? ` · ${unclear.length} לא נקראו` : ''), 6000);
     } catch (e) {
       say(e.status === 429 ? 'נגמרה המכסה החינמית של Gemini לעכשיו — נסה שוב בעוד דקה.' : 'קריאת התמונה נכשלה: ' + (e.message || e), 7000);
+    } finally { setBusy(false); }
+  };
+
+  // הקלטה קולית → Gemini → משימות
+  const startVoice = () => {
+    if (!hasGemini) { say('כדי להקליט משימות צריך מפתח Gemini (ראה מדריך).', 7000); return; }
+    setRecording(true);
+  };
+  const onVoice = async ({ base64, mime }) => {
+    setRecording(false);
+    setBusyLabel('מבין את ההקלטה…');
+    setBusy(true);
+    setBusyStart(Date.now());
+    try {
+      const hints = [...new Set(tasks.map((t) => t.t.trim()).filter((x) => x && x.length <= 40))];
+      const { tasks: found, unclear } = await extractTasksFromAudio(base64, mime, hints);
+      if (!found.length) { say('לא שמעתי משימות בהקלטה — נסה שוב, קרוב יותר לטלפון.', 6000); return; }
+      await addTasks(found);
+      setFilter('open');
+      setSelDay(null);
+      say(`🎙️ נוספו ${found.length === 1 ? 'משימה: ' + found[0].t : found.length + ' משימות'}` + (unclear.length ? ` · ${unclear.length} חלקים לא היו ברורים` : ''), 6000);
+    } catch (e) {
+      say(e.status === 429 ? 'נגמרה המכסה החינמית של Gemini לעכשיו — נסה שוב בעוד דקה.' : 'לא הצלחתי להבין את ההקלטה: ' + (e.message || e), 7000);
     } finally { setBusy(false); }
   };
 
@@ -246,14 +279,32 @@ function Main() {
         <Pressable style={S.sticky} onPress={() => scanPage(false)} accessibilityLabel="צלם דף משימות">
           <Text style={S.stickyTxt}>📷 צלם דף משימות</Text>
         </Pressable>
-        {Platform.OS !== 'web' ? (
-          <Pressable style={S.sqBtn} onPress={() => scanPage(true)} accessibilityLabel="תמונה מהגלריה"><Text style={S.sqBtnTxt}>🖼️</Text></Pressable>
+      </View>
+      <View style={S.actions2}>
+        {canRecord ? (
+          <Pressable style={S.smBtn} onPress={startVoice} accessibilityLabel="הקלטה קולית">
+            <Text style={S.smIcon}>🎙️</Text><Text style={S.smLbl}>הקלטה</Text>
+          </Pressable>
         ) : null}
-        <Pressable style={S.sqBtn} onPress={() => openEdit(selDay ? { t: '', d: selDay, tm: '', n: '' } : 'new')} accessibilityLabel="משימה חדשה">
-          <Text style={[S.sqBtnTxt, { fontSize: 30 }]}>＋</Text>
+        {Platform.OS !== 'web' ? (
+          <Pressable style={S.smBtn} onPress={() => scanPage(true)} accessibilityLabel="תמונה מהגלריה">
+            <Text style={S.smIcon}>🖼️</Text><Text style={S.smLbl}>מהגלריה</Text>
+          </Pressable>
+        ) : null}
+        <Pressable style={S.smBtn} onPress={() => openEdit(selDay ? { t: '', d: selDay, tm: '', n: '' } : 'new')} accessibilityLabel="משימה חדשה">
+          <Text style={[S.smIcon, { color: C.ink }]}>＋</Text><Text style={S.smLbl}>משימה</Text>
         </Pressable>
       </View>
 
+      <View style={S.viewSw}>
+        {[['list', '📋 רשימה'], ['week', '🗓️ שבוע']].map(([k, l]) => (
+          <Pressable key={k} style={[S.viewSwItem, view === k && S.viewSwOn]} onPress={() => changeView(k)}>
+            <Text style={[S.viewSwTxt, view === k && S.viewSwTxtOn]}>{l}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {view === 'list' ? (<>
       <View style={S.tabs}>
         {FILTERS.map(([k, l]) => {
           const n = k === 'open' ? openCount : k === 'done' ? doneCount : tasks.length;
@@ -275,6 +326,7 @@ function Main() {
           <Text style={S.link}>מחק את כל מה שבוצע</Text>
         </Pressable>
       ) : null}
+      </>) : null}
     </View>
   );
 
@@ -313,6 +365,18 @@ function Main() {
             <Text style={S.note} numberOfLines={2}>{t.n}</Text>
           ) : !t.done ? (
             <Pressable onPress={() => openEdit(t, true)} hitSlop={8}><Text style={S.addNote}>✎ הוסף הערה</Text></Pressable>
+          ) : null}
+          {t.sub && t.sub.length ? (
+            <View style={{ marginTop: 6, gap: 2 }}>
+              {t.sub.slice(0, 6).map((x) => (
+                <Pressable key={x.id} style={[S.row, S.gap8, { paddingVertical: 3 }]} hitSlop={4}
+                  onPress={() => !justSwiped() && updateTask(t.id, { sub: t.sub.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y)) })}>
+                  <View style={[S.subBox, S.subBoxSm, x.done && S.subBoxDone]}>{x.done ? <Text style={[S.subTick, { fontSize: 11 }]}>✓</Text> : null}</View>
+                  <Text style={[S.note, S.grow, { marginTop: 0 }, x.done && { textDecorationLine: 'line-through' }]}>{x.t}</Text>
+                </Pressable>
+              ))}
+              <Text style={S.subCount}>{t.sub.filter((x) => x.done).length}/{t.sub.length} שלבים{t.sub.length > 6 ? ` · ועוד ${t.sub.length - 6}` : ''}</Text>
+            </View>
           ) : null}
           {t.rep && t.rep !== 'none' ? <Text style={S.note}>🔁 {repeatLabel(t.rep)}</Text> : null}
           {late ? <Text style={S.late}>באיחור</Text> : null}
@@ -356,13 +420,29 @@ function Main() {
 
   const empty = (
     <View style={S.empty}>
-      <Text style={[S.h3, { textAlign: 'center' }]}>{filter === 'done' ? 'עוד לא סימנת משימות כבוצעות' : 'הכל נקי!'}</Text>
+      <EmptyArt kind={filter === 'done' ? 'none' : 'clear'} />
+      <Text style={[S.h3, { textAlign: 'center' }]}>{filter === 'done' ? 'עוד לא סימנת משימות כבוצעות' : selDay ? 'יום פנוי!' : tasks.length ? 'הכל בוצע! אפשר לנוח ☕' : 'הדף ריק'}</Text>
       <Text style={[S.sub, { textAlign: 'center' }]}>{filter === 'done' ? 'לחץ על העיגול ליד משימה כדי לסמן שבוצעה.' : selDay ? 'אין משימות ביום הזה.' : 'צלם דף משימות או הוסף משימה חדשה.'}</Text>
     </View>
   );
 
   return (
     <View style={S.wrap}>
+      {view === 'week' ? (
+        <ScrollView contentContainerStyle={S.pad}>
+          {header}
+          <WeekBoard
+            tasks={tasks}
+            offset={weekOffset}
+            setOffset={setWeekOffset}
+            now={now}
+            onOpen={(t) => openEdit(t)}
+            onToggle={(t) => toggleDone(t)}
+            onAdd={(d) => openEdit({ t: '', d, tm: '', n: '' })}
+          />
+          {footer}
+        </ScrollView>
+      ) : (
       <SectionList
         sections={sections}
         keyExtractor={(t) => t.id}
@@ -374,6 +454,7 @@ function Main() {
         ListFooterComponent={footer}
         contentContainerStyle={S.pad}
       />
+      )}
 
       <TaskSheet
         visible={!!editing}
@@ -392,10 +473,18 @@ function Main() {
         <View style={S.busy}>
           <View style={S.busyCard}>
             <ActivityIndicator size="large" color={C.onMark} />
-            <Text style={S.busyText}>קורא את הדף…</Text>
+            <Text style={S.busyText}>{busyLabel}</Text>
             <Text style={[S.sub, { color: C.onMark }]}>{busyStart ? Math.round((Date.now() - busyStart) / 1000) + ' שניות' : ''}</Text>
           </View>
         </View>
+      ) : null}
+
+      {recording ? (
+        <VoiceRecorder
+          onResult={onVoice}
+          onCancel={() => setRecording(false)}
+          onError={(m) => { setRecording(false); say(m, 6000); }}
+        />
       ) : null}
 
       {party ? <Confetti key={party} onDone={() => setParty(0)} /> : null}

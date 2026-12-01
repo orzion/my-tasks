@@ -20,13 +20,15 @@ export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, 
   const [n, setN] = useState('');
   const [rp, setRp] = useState('none');
   const [cat, setCat] = useState('');
+  const [sub, setSub] = useState([]); // תת-משימות
+  const [newSub, setNewSub] = useState('');
   const [sure, setSure] = useState(false);
   const [err, setErr] = useState('');
 
   useEffect(() => {
     if (!visible) return;
     setT(task?.t || ''); setD(task ? task.d || '' : dateKey(new Date())); setTm(task?.tm || '');
-    setRem(task?.rem ?? 10); setN(task?.n || ''); setRp(task?.rep || 'none'); setCat(task?.cat || ''); setSure(false); setErr('');
+    setRem(task?.rem ?? 10); setN(task?.n || ''); setRp(task?.rep || 'none'); setCat(task?.cat || ''); setSub(task?.sub || []); setNewSub(''); setSure(false); setErr('');
   }, [visible, task]);
 
   const save = () => {
@@ -34,7 +36,7 @@ export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, 
     if (d && !isValidDate(d)) { setErr('התאריך לא תקין'); return; }
     if (tm && !isValidTime(tm)) { setErr('השעה לא תקינה'); return; }
     // משימה חוזרת צריכה יום התחלה
-    onSave({ t: t.trim(), d: rp !== 'none' && !d ? dateKey(new Date()) : d, tm, rem, n: n.trim(), rep: rp, cat });
+    onSave({ t: t.trim(), d: rp !== 'none' && !d ? dateKey(new Date()) : d, tm, rem, n: n.trim(), rep: rp, cat, sub: newSub.trim() ? [...sub, { id: 's' + Date.now(), t: newSub.trim(), done: false }] : sub });
   };
 
   return (
@@ -59,6 +61,29 @@ export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, 
                 <Pressable style={[S.chip, !tm && S.chipOn]} onPress={() => setTm(tm ? '' : '09:00')}>
                   <Text style={[S.chipTxt, !tm && S.chipTxtOn]}>בלי שעה</Text>
                 </Pressable>
+              </View>
+              <View>
+                <Text style={S.label}>שלבים (תת-משימות)</Text>
+                {sub.map((x) => (
+                  <View key={x.id} style={[S.row, S.gap8, { paddingVertical: 4 }]}>
+                    <Pressable onPress={() => setSub(sub.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y)))} hitSlop={8}
+                      style={[S.subBox, x.done && S.subBoxDone]}>
+                      {x.done ? <Text style={S.subTick}>✓</Text> : null}
+                    </Pressable>
+                    <Text style={[S.txt, S.grow, x.done && { color: C.mut, textDecorationLine: 'line-through' }]}>{x.t}</Text>
+                    <Pressable onPress={() => setSub(sub.filter((y) => y.id !== x.id))} hitSlop={10}>
+                      <Text style={[S.small, { fontSize: 16 }]}>✕</Text>
+                    </Pressable>
+                  </View>
+                ))}
+                <View style={[S.row, S.gap8, { marginTop: 4 }]}>
+                  <TextInput style={[S.input, S.grow]} value={newSub} onChangeText={setNewSub} placeholder="שלב חדש…" placeholderTextColor={C.mut}
+                    returnKeyType="done" blurOnSubmit={false}
+                    onSubmitEditing={() => { if (newSub.trim()) { setSub([...sub, { id: 's' + Date.now(), t: newSub.trim(), done: false }]); setNewSub(''); } }} />
+                  <Pressable style={[S.btn, S.ghost, { minHeight: 48 }]} onPress={() => { if (newSub.trim()) { setSub([...sub, { id: 's' + Date.now(), t: newSub.trim(), done: false }]); setNewSub(''); } }}>
+                    <Text style={S.ghostTxt}>הוסף</Text>
+                  </Pressable>
+                </View>
               </View>
               <View>
                 <Text style={S.label}>סוג</Text>

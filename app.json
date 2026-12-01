@@ -22,7 +22,8 @@
         "CAMERA",
         "POST_NOTIFICATIONS",
         "RECEIVE_BOOT_COMPLETED",
-        "VIBRATE"
+        "VIBRATE",
+        "RECORD_AUDIO"
       ]
     },
     "web": {
@@ -52,7 +53,13 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "האפליקציה צריכה את המיקרופון כדי להוסיף משימות בהקלטה קולית."
+        }
+      ]
     ],
     "extra": {
       "supportsRTL": true,

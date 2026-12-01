@@ -42,7 +42,8 @@ const toDate = (x) =>
 
 const TIMEOUT_MS = 90000;
 
-async function callModel(model, images, hints, extras = true) {
+// media = [{ mime, data(base64) }]
+async function callModel(model, prompt, media, extras = true) {
   const generationConfig = { responseMimeType: 'application/json', temperature: 0 };
   // רמת חשיבה בינונית: איזון בין מהירות לדיוק בקריאת כתב יד
   if (extras) {
@@ -60,7 +61,7 @@ async function callModel(model, images, hints, extras = true) {
       signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: buildPrompt(images.length, hints) }, ...images.map((data) => ({ inline_data: { mime_type: 'image/jpeg', data } }))] }],
+        contents: [{ parts: [{ text: prompt }, ...media.map((m) => ({ inline_data: { mime_type: m.mime, data: m.data } }))] }],
         generationConfig,
       }),
     });
@@ -78,7 +79,7 @@ async function callModel(model, images, hints, extras = true) {
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok && res.status === 400 && extras && /thinking|resolution/i.test(data?.error?.message || '')) {
-    return callModel(model, images, hints, false); // המודל לא תומך בהגדרות האלה — שולחים בלעדיהן
+    return callModel(model, prompt, media, false); // המודל לא תומך בהגדרות האלה — שולחים בלעדיהן
   }
   if (!res.ok) {
     const err = new Error(data?.error?.message || `HTTP ${res.status}`);
@@ -104,13 +105,13 @@ async function callModel(model, images, hints, extras = true) {
   return { tasks, unclear };
 }
 
-// מקבל תמונה (base64) ומחזיר { tasks: משימות שנקראו, unclear: דברים שלא הצלחנו לקרוא }
-export async function extractTasksFromImages(images, hints = []) {
+// מנסה את המודלים לפי הסדר
+async function run(prompt, media) {
   if (!hasGemini) throw new Error('חסר מפתח Gemini בקובץ config.js');
   let first = null;
   for (const model of GEMINI_MODELS) {
     try {
-      return await callModel(model, images, hints.slice(0, 60));
+      return await callModel(model, prompt, media);
     } catch (e) {
       if (e.status === 401 || e.status === 403) throw new Error('מפתח Gemini לא תקין — בדוק את GEMINI_API_KEY');
       if (!e.status && !e.network) throw e; // התשובה לא הייתה JSON תקין
@@ -118,4 +119,30 @@ export async function extractTasksFromImages(images, hints = []) {
     }
   }
   throw first;
+}
+
+// מקבל תמונה (base64) ומחזיר { tasks: משימות שנקראו, unclear: דברים שלא הצלחנו לקרוא }
+export function extractTasksFromImages(images, hints = []) {
+  const h = hints.slice(0, 60);
+  return run(buildPrompt(images.length, h), images.map((data) => ({ mime: 'image/jpeg', data })));
+}
+
+// הקלטה קולית: "מחר בחמש פגישה עם המנחה" → משימות
+function buildVoicePrompt(hints) {
+  const now = new Date();
+  return [
+    `Today is ${dateKey(now)} (${DAYS_EN[now.getDay()]}).`,
+    'The audio is a person speaking (usually Hebrew) and listing tasks they need to do.',
+    hints.length ? `Tasks this person often has (helps with names and words): ${hints.join(' | ')}` : '',
+    'Extract every task. "t" = short task title in Hebrew. "n" = extra details that were said, otherwise "".',
+    'Dates: if they say a weekday ("ביום שלישי") set "w" to its number (Sunday=0 … Saturday=6) and "d": "". For "היום"/"מחר"/"מחרתיים" or an exact date, put the date in "d" as YYYY-MM-DD and "w": null. No day mentioned → "w": null, "d": "".',
+    'Times: "tm" as HH:MM 24h. In Hebrew speech "בחמש"/"בשש" without בבוקר usually means the afternoon (17:00, 18:00) unless it is clearly morning; "בשמונה בבוקר" = 08:00. No time → "".',
+    '"c" = one of "study", "work", "personal", "home", "sport", or "" if unsure.',
+    'If a part of the audio is not clear, put a short Hebrew description of it in "unclear" with "where" (for example "בהתחלה") and "text" = what you heard, instead of guessing.',
+    'Return ONLY JSON: {"tasks":[{"t":"","w":null,"d":"","tm":"","n":"","c":""}],"unclear":[{"where":"","w":null,"text":""}]}',
+  ].filter(Boolean).join('\n');
+}
+
+export function extractTasksFromAudio(base64, mime, hints = []) {
+  return run(buildVoicePrompt(hints.slice(0, 60)), [{ mime, data: base64 }]);
 }
