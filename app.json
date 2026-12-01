@@ -59,6 +59,30 @@
         {
           "microphonePermission": "האפליקציה צריכה את המיקרופון כדי להוסיף משימות בהקלטה קולית."
         }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "fonts": [
+            "./assets/fonts/AmaticSC_700Bold.ttf",
+            "./assets/fonts/Rubik_400Regular.ttf",
+            "./assets/fonts/Rubik_500Medium.ttf"
+          ],
+          "widgets": [
+            {
+              "name": "Tasks",
+              "label": "המשימות שלי",
+              "description": "המשימות של היום — לחיצה מסמנת בוצע",
+              "minWidth": "180dp",
+              "minHeight": "180dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 3,
+              "previewImage": "./assets/widget-preview.png",
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
       ]
     ],
     "extra": {

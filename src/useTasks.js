@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { collection, doc, onSnapshot, updateDoc, writeBatch } from 'firebase/firestore';
@@ -40,6 +41,16 @@ export function useTasks() {
       setTasks(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     });
   }, [mode, user]);
+
+  // מצב מקומי: כשחוזרים לאפליקציה, טוענים מחדש (אולי סימנת משהו בווידג'ט)
+  useEffect(() => {
+    if (mode !== 'local') return;
+    const sub = AppState.addEventListener('change', async (st) => {
+      if (st !== 'active') return;
+      try { setTasks(JSON.parse((await AsyncStorage.getItem(LOCAL_KEY)) || '[]')); } catch {}
+    });
+    return () => sub.remove();
+  }, [mode]);
 
   // מצב מקומי: שומרים בטלפון בכל שינוי
   useEffect(() => {

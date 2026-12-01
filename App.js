@@ -20,6 +20,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { extractTasksFromAudio, extractTasksFromImages, hasGemini } from './src/gemini';
 import VoiceRecorder, { canRecord } from './src/VoiceRecorder';
 import { rescheduleAll, setupNotifications } from './src/notify';
+import { syncWidget } from './src/widgetSync';
 import { DAY_NAMES, dateKey, dayLabel, dueDate, nextOccurrence, parseDate, repeatLabel } from './src/dates';
 import { hasFirebase } from './src/firebase';
 import { CATS, catColor, catName, useTheme } from './src/styles';
@@ -130,7 +131,10 @@ function Main() {
   useEffect(() => { setupNotifications().catch(() => {}); }, []);
   useEffect(() => {
     if (mode !== 'cloud' && mode !== 'local') return;
-    const h = setTimeout(() => rescheduleAll(tasks, morning).catch(() => {}), 800);
+    const h = setTimeout(() => {
+      rescheduleAll(tasks, morning).catch(() => {});
+      syncWidget(tasks, mode, user?.uid).catch(() => {});
+    }, 800);
     return () => clearTimeout(h);
   }, [tasks, mode, morning]);
 
