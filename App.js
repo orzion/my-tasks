@@ -3,6 +3,7 @@ import { ActivityIndicator, FlatList, I18nManager, Platform, Pressable, ScrollVi
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
+import { shrinkToBase64 } from './src/shrink';
 import { useTasks } from './src/useTasks';
 import Login from './src/Login';
 import TaskSheet from './src/TaskSheet';
@@ -47,6 +48,9 @@ function Main() {
     if (p && p.unclear.length) setScan(p);
   };
   const [busy, setBusy] = useState(false);
+  const [busyStart, setBusyStart] = useState(0);
+  const [, setTick] = useState(0);
+  useEffect(() => { if (!busy) return; const i = setInterval(() => setTick((x) => x + 1), 1000); return () => clearInterval(i); }, [busy]);
   const [toast, setToast] = useState('');
   const [now, setNow] = useState(new Date());
   const toastTimer = useRef(null);
@@ -81,7 +85,7 @@ function Main() {
     if (!hasGemini) { say('כדי לצלם דפים צריך מפתח Gemini בקובץ config.js (ראה מדריך).', 7000); return; }
     try {
       let res;
-      const opts = { mediaTypes: ['images'], quality: 0.8, base64: true };
+      const opts = { mediaTypes: ['images'], quality: 0.9 };
       if (fromGallery || Platform.OS === 'web') {
         res = await ImagePicker.launchImageLibraryAsync(opts);
       } else {
@@ -89,10 +93,11 @@ function Main() {
         if (!perm.granted) { say('צריך לאשר גישה למצלמה בהגדרות הטלפון.'); return; }
         res = await ImagePicker.launchCameraAsync(opts);
       }
-      if (res.canceled || !res.assets?.[0]?.base64) return;
+      if (res.canceled || !res.assets?.[0]?.uri) return;
       setBusy(true);
-      const a = res.assets[0];
-      const { tasks: found, unclear } = await extractTasksFromImage(a.base64, a.mimeType || 'image/jpeg');
+      setBusyStart(Date.now());
+      const small = await shrinkToBase64(res.assets[0]);
+      const { tasks: found, unclear } = await extractTasksFromImage(small, 'image/jpeg');
       if (!found.length && !unclear.length) { say('לא מצאתי משימות בתמונה — נסה לצלם שוב, קרוב וחד יותר.'); return; }
       if (found.length) await addTasks(found);
       setFilter('open');
@@ -241,6 +246,7 @@ function Main() {
         <View style={S.busy}>
           <ActivityIndicator size="large" color={C.acc} />
           <Text style={S.h3}>קורא את הדף…</Text>
+          <Text style={S.sub}>{busyStart ? Math.round((Date.now() - busyStart) / 1000) + ' שניות' : ''}</Text>
         </View>
       ) : null}
 

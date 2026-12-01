@@ -33,19 +33,36 @@ function nextWeekday(w) {
 const toDate = (x) =>
   /^\d{4}-\d\d-\d\d$/.test(x.d || '') ? x.d : Number.isInteger(x.w) && x.w >= 0 && x.w <= 6 ? nextWeekday(x.w) : '';
 
-async function callModel(model, base64, mimeType) {
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-    {
+const TIMEOUT_MS = 45000;
+
+async function callModel(model, base64, mimeType, lowThinking = true) {
+  const generationConfig = { responseMimeType: 'application/json', temperature: 0 };
+  // פחות "חשיבה" = תשובה מהירה הרבה יותר. מספיק לקריאת דף.
+  if (lowThinking) generationConfig.thinkingConfig = { thinkingLevel: 'low' };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
+      signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
       body: JSON.stringify({
         contents: [{ parts: [{ text: buildPrompt() }, { inline_data: { mime_type: mimeType, data: base64 } }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0 },
+        generationConfig,
       }),
-    }
-  );
+    });
+  } catch (e) {
+    const err = new Error(e.name === 'AbortError' ? `המודל ${model} לא ענה תוך ${TIMEOUT_MS / 1000} שניות` : 'אין חיבור לאינטרנט');
+    if (e.name === 'AbortError') err.status = 504;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
   const data = await res.json().catch(() => ({}));
+  if (!res.ok && res.status === 400 && lowThinking && /thinking/i.test(data?.error?.message || '')) {
+    return callModel(model, base64, mimeType, false); // המודל לא תומך בהגדרת חשיבה — שולחים בלעדיה
+  }
   if (!res.ok) {
     const err = new Error(data?.error?.message || `HTTP ${res.status}`);
     err.status = res.status;
