@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, I18nManager, Platform, Pressable, ScrollView, SectionList, Text, View } from 'react-native';
 import WeekBoard from './src/WeekBoard';
 import EmptyArt from './src/EmptyArt';
+import Stats from './src/Stats';
 import * as Haptics from 'expo-haptics';
 import DoneTitle from './src/DoneTitle';
 import Confetti from './src/Confetti';
@@ -148,7 +149,7 @@ function Main() {
     if (done && t.d === today && todays.every((x) => (x.id === t.id ? true : x.done))) {
       setTimeout(() => { setParty((p) => p + 1); buzz('success'); say('🎉 סיימת את כל המשימות של היום!', 4000); }, 350);
     }
-    await updateTask(t.id, { done });
+    await updateTask(t.id, { done, doneAt: done ? Date.now() : null });
     if (done && t.rep && t.rep !== 'none') {
       const series = t.series || t.id;
       const nd = nextOccurrence(t.d, t.rep);
@@ -301,7 +302,7 @@ function Main() {
       </View>
 
       <View style={S.viewSw}>
-        {[['list', '📋 רשימה'], ['week', '🗓️ שבוע']].map(([k, l]) => (
+        {[['list', '📋 רשימה'], ['week', '🗓️ שבוע'], ['stats', '📊 סטטיסטיקה']].map(([k, l]) => (
           <Pressable key={k} style={[S.viewSwItem, view === k && S.viewSwOn]} onPress={() => changeView(k)}>
             <Text style={[S.viewSwTxt, view === k && S.viewSwTxtOn]}>{l}</Text>
           </Pressable>
@@ -432,7 +433,13 @@ function Main() {
 
   return (
     <View style={S.wrap}>
-      {view === 'week' ? (
+      {view === 'stats' ? (
+        <ScrollView contentContainerStyle={S.pad}>
+          {header}
+          <Stats tasks={tasks} now={now} />
+          {footer}
+        </ScrollView>
+      ) : view === 'week' ? (
         <ScrollView contentContainerStyle={S.pad}>
           {header}
           <WeekBoard

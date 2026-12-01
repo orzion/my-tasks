@@ -13,14 +13,14 @@ async function persistToggle(snap, task, done, next) {
     const { doc, updateDoc, setDoc } = require('firebase/firestore');
     if (auth?.authStateReady) await auth.authStateReady();
     if (!auth?.currentUser) throw new Error('not signed in');
-    await updateDoc(doc(db, 'users', snap.uid, 'tasks', task.id), { done });
+    await updateDoc(doc(db, 'users', snap.uid, 'tasks', task.id), { done, doneAt: done ? Date.now() : null });
     if (next) {
       const { id, ...data } = next;
       await setDoc(doc(db, 'users', snap.uid, 'tasks', id), data);
     }
   } else {
     const list = JSON.parse((await AsyncStorage.getItem(LOCAL_KEY)) || '[]');
-    const out = list.map((t) => (t.id === task.id ? { ...t, done } : t));
+    const out = list.map((t) => (t.id === task.id ? { ...t, done, doneAt: done ? Date.now() : null } : t));
     if (next) out.push(next);
     await AsyncStorage.setItem(LOCAL_KEY, JSON.stringify(out));
   }
