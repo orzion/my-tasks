@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, I18nManager, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, I18nManager, Platform, Pressable, SectionList, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
@@ -7,7 +7,6 @@ import { prepareImages } from './src/shrink';
 import { useTasks } from './src/useTasks';
 import Login from './src/Login';
 import TaskSheet from './src/TaskSheet';
-import ScanResult from './src/ScanResult';
 import { extractTasksFromImages, hasGemini } from './src/gemini';
 import { rescheduleAll, setupNotifications } from './src/notify';
 import { DAY_NAMES, dayLabel, dueDate } from './src/dates';
@@ -20,7 +19,7 @@ if (Platform.OS !== 'web' && !I18nManager.isRTL) {
   I18nManager.forceRTL(true);
 }
 
-const FILTERS = [['open', 'פתוחות'], ['all', 'הכל'], ['done', 'בוצעו']];
+const FILTERS = [['open', 'פתוחות'], ['done', 'בוצעו'], ['all', 'הכל']];
 
 export default function App() {
   return (
@@ -38,15 +37,8 @@ function Main() {
   const [filter, setFilter] = useState('open');
   const [editing, setEditing] = useState(null); // null | 'new' | {draft} | task
   const [focusNotes, setFocusNotes] = useState(false);
-  const [scan, setScan] = useState(null); // תוצאת הצילום האחרון לפופאפ
-  const pendingScan = useRef(null); // הפופאפ מוסתר בזמן הוספה ידנית ונפתח שוב אחריה
   const openEdit = (t, notes = false) => { setFocusNotes(notes); setEditing(t); };
-  const closeEdit = () => {
-    setEditing(null);
-    const p = pendingScan.current;
-    pendingScan.current = null;
-    if (p && p.unclear.length) setScan(p);
-  };
+  const closeEdit = () => setEditing(null);
   const [busy, setBusy] = useState(false);
   const [busyStart, setBusyStart] = useState(0);
   const [, setTick] = useState(0);
@@ -72,10 +64,21 @@ function Main() {
     return () => clearTimeout(h);
   }, [tasks, mode]);
 
-  const list = useMemo(() => {
-    const L = tasks.filter((t) => filter === 'all' || (filter === 'done' ? t.done : !t.done));
-    return L.sort((a, b) => (a.d || '9999').localeCompare(b.d || '9999') || (a.tm || '99').localeCompare(b.tm || '99'));
+  // מקבצים לפי יום: "היום", "מחר", "יום חמישי"... ו"בלי תאריך" בסוף
+  const sections = useMemo(() => {
+    const L = tasks
+      .filter((t) => filter === 'all' || (filter === 'done' ? t.done : !t.done))
+      .sort((a, b) => (a.d || '9999').localeCompare(b.d || '9999') || (a.tm || '99').localeCompare(b.tm || '99'));
+    const out = [];
+    for (const t of L) {
+      const key = t.d || '';
+      let sec = out[out.length - 1];
+      if (!sec || sec.key !== key) { sec = { key, data: [] }; out.push(sec); }
+      sec.data.push(t);
+    }
+    return out;
   }, [tasks, filter]);
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
   const doneCount = tasks.filter((t) => t.done).length;
   const openCount = tasks.length - doneCount;
@@ -99,10 +102,13 @@ function Main() {
       const images = await prepareImages(res.assets[0]);
       const hints = [...new Set(tasks.map((t) => t.t.trim()).filter((x) => x && x.length <= 40))];
       const { tasks: found, unclear } = await extractTasksFromImages(images, hints);
-      if (!found.length && !unclear.length) { say('לא מצאתי משימות בתמונה — נסה לצלם שוב, קרוב וחד יותר.'); return; }
-      if (found.length) await addTasks(found);
+      if (!found.length) {
+        say(unclear.length ? `לא הצלחתי לקרוא את הדף (${unclear.length} פריטים לא ברורים) — נסה לצלם קרוב וחד יותר.` : 'לא מצאתי משימות בתמונה — נסה לצלם שוב, קרוב וחד יותר.', 7000);
+        return;
+      }
+      await addTasks(found);
       setFilter('open');
-      setScan({ tasks: found, unclear });
+      say(`✓ נוספו ${found.length} משימות` + (unclear.length ? ` · ${unclear.length} לא נקראו` : ''), 6000);
     } catch (e) {
       say(e.status === 429 ? 'נגמרה המכסה החינמית של Gemini לעכשיו — נסה שוב בעוד דקה.' : 'קריאת התמונה נכשלה: ' + (e.message || e), 7000);
     } finally { setBusy(false); }
@@ -111,78 +117,83 @@ function Main() {
   if (mode === 'loading') return <View style={[S.grow, S.empty]}><ActivityIndicator color={C.acc} /></View>;
   if (mode === 'login') return <Login onSkip={chooseLocal} />;
 
+  const pct = tasks.length ? doneCount / tasks.length : 0;
   const header = (
-    <View style={{ paddingTop: 16, gap: 14 }}>
-      <View>
+    <View style={{ paddingTop: 14, gap: 12 }}>
+      <View style={S.card}>
         <Text style={S.h1}>המשימות שלי</Text>
-        <Text style={S.sub}>
-          יום {DAY_NAMES[now.getDay()]}, {now.getDate()}.{now.getMonth() + 1} · {openCount ? `${openCount} משימות פתוחות` : 'אין משימות פתוחות'}
-        </Text>
+        <Text style={S.sub}>יום {DAY_NAMES[now.getDay()]}, {now.getDate()}.{now.getMonth() + 1}</Text>
+        {tasks.length ? (
+          <>
+            <View style={S.progressTrack}><View style={[S.progressFill, { width: `${Math.round(pct * 100)}%` }]} /></View>
+            <Text style={[S.small, { marginTop: 6 }]}>
+              {doneCount} מתוך {tasks.length} בוצעו{openCount ? ` · נשארו ${openCount}` : ' · כל הכבוד! 🎉'}
+            </Text>
+          </>
+        ) : null}
       </View>
 
-      <View style={[S.row, S.gap8, { flexWrap: 'wrap' }]}>
-        <Pressable style={[S.btn, S.pri, { flexGrow: 1 }]} onPress={() => scanPage(false)}>
-          <Text style={S.priTxt}>📷 צלם דף משימות</Text>
+      <View style={[S.row, S.gap8]}>
+        <Pressable style={S.bigBtn} onPress={() => scanPage(false)} accessibilityLabel="צלם דף משימות">
+          <Text style={S.priTxt}>📷  צלם דף משימות</Text>
         </Pressable>
         {Platform.OS !== 'web' ? (
-          <Pressable style={[S.btn, S.ghost]} onPress={() => scanPage(true)}><Text style={S.ghostTxt}>מהגלריה</Text></Pressable>
+          <Pressable style={S.iconBtn} onPress={() => scanPage(true)} accessibilityLabel="תמונה מהגלריה"><Text style={S.iconBtnTxt}>🖼️</Text></Pressable>
         ) : null}
-        <Pressable style={[S.btn, S.ghost]} onPress={() => openEdit('new')}><Text style={S.ghostTxt}>+ משימה</Text></Pressable>
+        <Pressable style={S.iconBtn} onPress={() => openEdit('new')} accessibilityLabel="משימה חדשה"><Text style={[S.iconBtnTxt, { fontSize: 26 }]}>＋</Text></Pressable>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[S.row, S.gap8]}>
-        {FILTERS.map(([k, l]) => (
-          <Pressable key={k} style={[S.chip, filter === k && S.chipOn]} onPress={() => setFilter(k)}>
-            <Text style={[S.chipTxt, filter === k && S.chipTxtOn]}>{l}</Text>
-          </Pressable>
-        ))}
-        {doneCount ? (
-          <Pressable style={S.chip} onPress={() => removeTasks(tasks.filter((t) => t.done).map((t) => t.id))}>
-            <Text style={[S.chipTxt, S.muted]}>נקה שבוצעו</Text>
-          </Pressable>
-        ) : null}
-      </ScrollView>
-
-      {tasks.length ? <Text style={S.small}>{doneCount} מתוך {tasks.length} בוצעו</Text> : null}
-
-      {list.length ? (
-        <View style={S.thead}>
-          <Text style={[S.th, S.cStatus]}>סטטוס</Text>
-          <Text style={[S.th, S.cTask]}>משימה</Text>
-          <Text style={[S.th, S.cDay]}>יום</Text>
-          <Text style={[S.th, S.cTime]}>שעה</Text>
-        </View>
+      <View style={S.seg}>
+        {FILTERS.map(([k, l]) => {
+          const n = k === 'open' ? openCount : k === 'done' ? doneCount : tasks.length;
+          return (
+            <Pressable key={k} style={[S.segItem, filter === k && S.segOn]} onPress={() => setFilter(k)}>
+              <Text style={[S.segTxt, filter === k && S.segTxtOn]}>{l} {n ? `(${n})` : ''}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {filter === 'done' && doneCount ? (
+        <Pressable onPress={() => removeTasks(tasks.filter((t) => t.done).map((t) => t.id))} style={{ alignSelf: 'flex-start' }}>
+          <Text style={S.link}>מחק את כל מה שבוצע</Text>
+        </Pressable>
       ) : null}
     </View>
   );
 
+  const renderSection = ({ section }) => {
+    const label = section.key ? dayLabel(section.key) : null;
+    const past = section.key && section.key < todayKey;
+    return (
+      <View style={S.secHead}>
+        <Text style={[S.secTitle, past && { color: C.acc }]}>{label ? label[0] : 'בלי תאריך'}</Text>
+        {label ? <Text style={S.small}>{label[1]}</Text> : null}
+        <Text style={S.small}>· {section.data.length}</Text>
+      </View>
+    );
+  };
+
   const renderRow = ({ item: t }) => {
     const due = dueDate(t);
     const late = !t.done && due && due < now;
-    const dl = t.d ? dayLabel(t.d) : null;
     return (
-      <View style={[S.tr, t.done && S.trDone]}>
-        <View style={S.cStatus}>
-          <Pressable style={[S.st, t.done && S.stDone, late && S.stLate]} onPress={() => updateTask(t.id, { done: !t.done })}
-            accessibilityRole="checkbox" accessibilityState={{ checked: !!t.done }} hitSlop={6}>
-            <Text style={[S.stTxt, t.done && { color: '#fff' }, late && { color: C.acc }]}>{t.done ? '✓ בוצע' : 'לא בוצע'}</Text>
-          </Pressable>
+      <View style={[S.taskCard, late && S.taskLate, t.done && S.taskDone]}>
+        <View style={S.timeBox}>
+          {t.tm ? <Text style={S.timeTxt}>{t.tm}</Text> : <Text style={S.allDay}>כל{'\n'}היום</Text>}
         </View>
-        <Pressable style={S.cTask} onPress={() => openEdit(t)}>
+        <Pressable style={S.grow} onPress={() => openEdit(t)}>
           <Text style={[S.ti, t.done && S.tiDone]}>{t.t}</Text>
           {t.n ? (
-            <Text style={S.small} numberOfLines={3}>📝 {t.n}</Text>
-          ) : (
-            <Pressable onPress={() => openEdit(t, true)} hitSlop={8}><Text style={[S.small, { color: C.acc }]}>+ הערה</Text></Pressable>
-          )}
+            <Text style={S.small} numberOfLines={2}>📝 {t.n}</Text>
+          ) : !t.done ? (
+            <Pressable onPress={() => openEdit(t, true)} hitSlop={8}><Text style={S.addNote}>+ הערה</Text></Pressable>
+          ) : null}
           {late ? <Text style={S.late}>באיחור</Text> : null}
         </Pressable>
-        <View style={S.cDay}>
-          {dl ? (<><Text style={S.txt}>{dl[0]}</Text><Text style={S.small}>{dl[1]}</Text></>) : <Text style={S.small}>בלי תאריך</Text>}
-        </View>
-        <View style={S.cTime}>
-          {t.tm ? <Text style={S.time}>{t.tm}</Text> : <Text style={S.small}>כל היום</Text>}
-        </View>
+        <Pressable style={[S.pill, t.done && S.pillDone, late && S.pillLate]} onPress={() => updateTask(t.id, { done: !t.done })}
+          accessibilityRole="checkbox" accessibilityState={{ checked: !!t.done }} hitSlop={8}>
+          <Text style={[S.pillTxt, t.done && { color: '#fff' }, late && { color: C.acc }]}>{t.done ? '✓ בוצע' : 'לא בוצע'}</Text>
+        </Pressable>
       </View>
     );
   };
@@ -204,16 +215,18 @@ function Main() {
   const empty = (
     <View style={S.empty}>
       <Text style={[S.h3, { textAlign: 'center' }]}>{filter === 'done' ? 'עוד לא סימנת משימות כבוצעות' : 'הכל נקי!'}</Text>
-      <Text style={[S.sub, { textAlign: 'center' }]}>צלם דף משימות או הוסף משימה חדשה.</Text>
+      <Text style={[S.sub, { textAlign: 'center' }]}>{filter === 'done' ? 'לחץ על "לא בוצע" ליד משימה כדי לסמן אותה.' : 'צלם דף משימות או הוסף משימה חדשה.'}</Text>
     </View>
   );
 
   return (
     <View style={S.wrap}>
-      <FlatList
-        data={list}
+      <SectionList
+        sections={sections}
         keyExtractor={(t) => t.id}
         renderItem={renderRow}
+        renderSectionHeader={renderSection}
+        stickySectionHeadersEnabled={false}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         ListFooterComponent={footer}
@@ -233,21 +246,13 @@ function Main() {
         onDelete={async () => { await removeTasks([editing.id]); setEditing(null); }}
       />
 
-      <ScanResult
-        result={scan}
-        onClose={() => setScan(null)}
-        onAddManual={(x) => {
-          pendingScan.current = scan ? { ...scan, unclear: scan.unclear.filter((u) => u !== x) } : null;
-          setScan(null);
-          openEdit({ t: x.text || '', d: x.d || '', tm: '', n: x.where ? 'מהדף: ' + x.where : '' });
-        }}
-      />
-
       {busy ? (
         <View style={S.busy}>
-          <ActivityIndicator size="large" color={C.acc} />
-          <Text style={S.h3}>קורא את הדף…</Text>
-          <Text style={S.sub}>{busyStart ? Math.round((Date.now() - busyStart) / 1000) + ' שניות' : ''}</Text>
+          <View style={S.busyCard}>
+            <ActivityIndicator size="large" color={C.acc} />
+            <Text style={S.h3}>קורא את הדף…</Text>
+            <Text style={S.sub}>{busyStart ? Math.round((Date.now() - busyStart) / 1000) + ' שניות' : ''}</Text>
+          </View>
         </View>
       ) : null}
 

@@ -7,11 +7,11 @@ const TXT = RTL ? {} : { textAlign: 'right' };
 
 export const C = {
   bg: '#ffffff', ink: '#17191f', mut: '#6b6f78', line: '#e7e7ec', card: '#f5f5f7',
-  acc: '#e5482d', ok: '#1f8a4c', okBg: '#eef8f1', hi: '#ffe066',
+  acc: '#e5482d', accBg: '#fdecea', ok: '#1f8a4c', okBg: '#eef8f1', hi: '#ffe066', page: '#f3f3f6',
 };
 
 export const S = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: C.bg },
+  safe: { flex: 1, backgroundColor: C.page },
   wrap: { flex: 1, width: '100%', maxWidth: 820, alignSelf: 'center' },
   pad: { paddingHorizontal: 16 },
   h1: { fontSize: 34, fontWeight: '700', color: C.ink, writingDirection: 'rtl', ...TXT },
@@ -67,5 +67,31 @@ export const S = StyleSheet.create({
 
   toast: { position: 'absolute', left: 16, right: 16, bottom: 20, backgroundColor: C.ink, borderRadius: 14, padding: 14, flexDirection: ROW, alignItems: 'center', gap: 10, maxWidth: 520, alignSelf: 'center' },
   toastTxt: { color: '#fff', fontSize: 15, flex: 1, writingDirection: 'rtl', ...TXT },
-  busy: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(255,255,255,0.85)', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  busy: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(20,20,30,0.35)', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  // ===== עיצוב מסך ראשי =====
+  card: { backgroundColor: C.bg, borderRadius: 16, padding: 14 },
+  progressTrack: { height: 8, borderRadius: 99, backgroundColor: C.line, overflow: 'hidden', marginTop: 10 },
+  progressFill: { height: 8, borderRadius: 99, backgroundColor: C.ok },
+  iconBtn: { width: 54, minHeight: 54, borderRadius: 14, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: C.line },
+  iconBtnTxt: { fontSize: 22, color: C.ink },
+  bigBtn: { flex: 1, minHeight: 54, borderRadius: 14, backgroundColor: C.acc, alignItems: 'center', justifyContent: 'center', flexDirection: ROW, gap: 8 },
+  seg: { flexDirection: ROW, backgroundColor: '#e6e6eb', borderRadius: 12, padding: 3 },
+  segItem: { flex: 1, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: C.bg, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  segTxt: { fontSize: 15, color: C.mut, fontWeight: '500' },
+  segTxtOn: { color: C.ink, fontWeight: '700' },
+  secHead: { flexDirection: ROW, alignItems: 'baseline', gap: 8, paddingTop: 18, paddingBottom: 8 },
+  secTitle: { fontSize: 18, fontWeight: '700', color: C.ink, writingDirection: 'rtl', ...TXT },
+  taskCard: { backgroundColor: C.bg, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 12, marginBottom: 8, flexDirection: ROW, alignItems: 'center', gap: 12, borderStartWidth: 4, borderStartColor: 'transparent' },
+  taskLate: { borderStartColor: C.acc },
+  taskDone: { opacity: 0.55 },
+  timeBox: { width: 54, alignItems: 'center' },
+  timeTxt: { fontSize: 18, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
+  allDay: { fontSize: 12, color: C.mut, textAlign: 'center' },
+  pill: { borderRadius: 99, paddingHorizontal: 12, minHeight: 34, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: C.line, backgroundColor: C.bg },
+  pillDone: { backgroundColor: C.ok, borderColor: C.ok },
+  pillLate: { borderColor: C.acc, backgroundColor: C.accBg },
+  pillTxt: { fontSize: 13, fontWeight: '600', color: C.mut },
+  addNote: { fontSize: 13, color: C.acc, marginTop: 2, writingDirection: 'rtl', ...TXT },
+  busyCard: { backgroundColor: C.bg, borderRadius: 18, padding: 28, alignItems: 'center', gap: 10, minWidth: 220, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 20, elevation: 6 },
 });
