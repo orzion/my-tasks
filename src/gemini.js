@@ -5,11 +5,17 @@ const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday
 
 export const hasGemini = !!GEMINI_API_KEY;
 
-function buildPrompt() {
+function buildPrompt(imageCount, hints) {
   const now = new Date();
   return [
     `Today is ${dateKey(now)} (${DAYS_EN[now.getDay()]}).`,
-    'The image is a photo of a task sheet, usually handwritten in Hebrew.',
+    'The images show a photo of a task sheet, usually handwritten in Hebrew.',
+    imageCount > 1
+      ? 'Image 1 is the whole sheet. Image 2 is a zoomed crop of the RIGHT half of the same photo and image 3 of the LEFT half. Use the zoomed crops to read small handwriting, and image 1 for the layout. Each task appears once — do not duplicate tasks seen in more than one image.'
+      : '',
+    hints.length
+      ? `Words and tasks this person often writes (use them to decode unclear handwriting, but only when the shapes really match): ${hints.join(' | ')}`
+      : '',
     'It is often a weekly planner: columns headed by Hebrew day letters א (Sunday, w=0), ב (Monday, w=1), ג (w=2), ד (w=3), ה (w=4), ו (Friday, w=5), ש (Saturday, w=6), usually ordered right-to-left.',
     'Every item inside a day column belongs to that weekday: set "w" to that day number.',
     'Items that are not in a day column (for example a numbered list of general tasks at the bottom, or a note at the side) get "w": null.',
@@ -20,7 +26,7 @@ function buildPrompt() {
     'If you can see that something is written but cannot read it reliably, do NOT put it in "tasks": put it in "unclear" with',
     '"where" = where it is on the sheet, in short Hebrew (for example "עמודת יום ג׳, שורה שנייה" or "רשימה למטה, סעיף 3"), "w" = its weekday number or null, and "text" = only the words you could read (or "").',
     'Return ONLY JSON in this shape: {"tasks":[{"t":"","w":null,"d":"","tm":"","n":""}],"unclear":[{"where":"","w":null,"text":""}]}',
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 // מספר יום בשבוע (0=ראשון) → התאריך הקרוב (כולל היום)
@@ -35,10 +41,13 @@ const toDate = (x) =>
 
 const TIMEOUT_MS = 90000;
 
-async function callModel(model, base64, mimeType, lowThinking = true) {
+async function callModel(model, images, hints, extras = true) {
   const generationConfig = { responseMimeType: 'application/json', temperature: 0 };
   // רמת חשיבה בינונית: איזון בין מהירות לדיוק בקריאת כתב יד
-  if (lowThinking) generationConfig.thinkingConfig = { thinkingLevel: 'medium' };
+  if (extras) {
+    generationConfig.thinkingConfig = { thinkingLevel: 'medium' };
+    generationConfig.mediaResolution = 'MEDIA_RESOLUTION_HIGH'; // יותר פרטים מכל תמונה
+  }
   const ctrl = new AbortController();
   let timedOut = false;
   const started = Date.now();
@@ -50,7 +59,7 @@ async function callModel(model, base64, mimeType, lowThinking = true) {
       signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: buildPrompt() }, { inline_data: { mime_type: mimeType, data: base64 } }] }],
+        contents: [{ parts: [{ text: buildPrompt(images.length, hints) }, ...images.map((data) => ({ inline_data: { mime_type: 'image/jpeg', data } }))] }],
         generationConfig,
       }),
     });
@@ -67,8 +76,8 @@ async function callModel(model, base64, mimeType, lowThinking = true) {
     clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok && res.status === 400 && lowThinking && /thinking/i.test(data?.error?.message || '')) {
-    return callModel(model, base64, mimeType, false); // המודל לא תומך בהגדרת חשיבה — שולחים בלעדיה
+  if (!res.ok && res.status === 400 && extras && /thinking|resolution/i.test(data?.error?.message || '')) {
+    return callModel(model, images, hints, false); // המודל לא תומך בהגדרות האלה — שולחים בלעדיהן
   }
   if (!res.ok) {
     const err = new Error(data?.error?.message || `HTTP ${res.status}`);
@@ -94,12 +103,12 @@ async function callModel(model, base64, mimeType, lowThinking = true) {
 }
 
 // מקבל תמונה (base64) ומחזיר { tasks: משימות שנקראו, unclear: דברים שלא הצלחנו לקרוא }
-export async function extractTasksFromImage(base64, mimeType = 'image/jpeg') {
+export async function extractTasksFromImages(images, hints = []) {
   if (!hasGemini) throw new Error('חסר מפתח Gemini בקובץ config.js');
   let first = null;
   for (const model of GEMINI_MODELS) {
     try {
-      return await callModel(model, base64, mimeType);
+      return await callModel(model, images, hints.slice(0, 60));
     } catch (e) {
       if (e.status === 401 || e.status === 403) throw new Error('מפתח Gemini לא תקין — בדוק את GEMINI_API_KEY');
       if (!e.status && !e.network) throw e; // התשובה לא הייתה JSON תקין

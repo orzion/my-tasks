@@ -3,12 +3,12 @@ import { ActivityIndicator, FlatList, I18nManager, Platform, Pressable, ScrollVi
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
-import { shrinkToBase64 } from './src/shrink';
+import { prepareImages } from './src/shrink';
 import { useTasks } from './src/useTasks';
 import Login from './src/Login';
 import TaskSheet from './src/TaskSheet';
 import ScanResult from './src/ScanResult';
-import { extractTasksFromImage, hasGemini } from './src/gemini';
+import { extractTasksFromImages, hasGemini } from './src/gemini';
 import { rescheduleAll, setupNotifications } from './src/notify';
 import { DAY_NAMES, dayLabel, dueDate } from './src/dates';
 import { hasFirebase } from './src/firebase';
@@ -96,8 +96,9 @@ function Main() {
       if (res.canceled || !res.assets?.[0]?.uri) return;
       setBusy(true);
       setBusyStart(Date.now());
-      const small = await shrinkToBase64(res.assets[0]);
-      const { tasks: found, unclear } = await extractTasksFromImage(small, 'image/jpeg');
+      const images = await prepareImages(res.assets[0]);
+      const hints = [...new Set(tasks.map((t) => t.t.trim()).filter((x) => x && x.length <= 40))];
+      const { tasks: found, unclear } = await extractTasksFromImages(images, hints);
       if (!found.length && !unclear.length) { say('לא מצאתי משימות בתמונה — נסה לצלם שוב, קרוב וחד יותר.'); return; }
       if (found.length) await addTasks(found);
       setFilter('open');
