@@ -1,24 +1,42 @@
 {
   "expo": {
-    "name": "my-tasks",
+    "name": "המשימות שלי",
     "slug": "my-tasks",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.orzion.mytasks"
     },
     "android": {
+      "package": "com.orzion.mytasks",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#E5482D",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": ["CAMERA", "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "VIBRATE"]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "name": "המשימות שלי",
+      "lang": "he"
+    },
+    "plugins": [
+      ["expo-notifications", { "color": "#E5482D" }],
+      ["expo-image-picker", {
+        "cameraPermission": "האפליקציה צריכה את המצלמה כדי לצלם דפי משימות.",
+        "photosPermission": "האפליקציה צריכה גישה לתמונות כדי לקרוא דפי משימות מהגלריה."
+      }],
+      ["expo-localization", { "supportsRTL": true, "forcesRTL": true }],
+      "@react-native-community/datetimepicker"
+    ],
+    "extra": {
+      "supportsRTL": true,
+      "forcesRTL": true
     }
   }
 }

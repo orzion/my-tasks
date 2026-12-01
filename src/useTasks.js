@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { collection, doc, onSnapshot, updateDoc, writeBatch } from 'firebase/firestore';
+import { auth, db, hasFirebase } from './firebase';
+
+const LOCAL_KEY = 'my-tasks:list';
+const MODE_KEY = 'my-tasks:mode';
+
+const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+// כל הלוגיקה של שמירת המשימות:
+// mode = 'loading' | 'login' (צריך להתחבר) | 'local' (רק במכשיר) | 'cloud' (מסונכרן ב-Firebase)
+export function useTasks() {
+  const [mode, setMode] = useState('loading');
+  const [user, setUser] = useState(null);
+  const [tasks, setTasks] = useState([]);
+  const loaded = useRef(false);
+
+  // התחלה: מחובר? אם לא — האם בחר לעבוד בלי סנכרון?
+  useEffect(() => {
+    const goLocal = async () => {
+      try { setTasks(JSON.parse((await AsyncStorage.getItem(LOCAL_KEY)) || '[]')); } catch { setTasks([]); }
+      loaded.current = true;
+      setMode('local');
+    };
+    if (!hasFirebase) { goLocal(); return; }
+    return onAuthStateChanged(auth, async (u) => {
+      setUser(u);
+      if (u) setMode('cloud');
+      else if ((await AsyncStorage.getItem(MODE_KEY)) === 'local') goLocal();
+      else setMode('login');
+    });
+  }, []);
+
+  // מצב ענן: מאזינים לשינויים בזמן אמת (מהטלפון ומהמחשב)
+  useEffect(() => {
+    if (mode !== 'cloud' || !user) return;
+    return onSnapshot(collection(db, 'users', user.uid, 'tasks'), (snap) => {
+      setTasks(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    });
+  }, [mode, user]);
+
+  // מצב מקומי: שומרים בטלפון בכל שינוי
+  useEffect(() => {
+    if (mode === 'local' && loaded.current) AsyncStorage.setItem(LOCAL_KEY, JSON.stringify(tasks)).catch(() => {});
+  }, [tasks, mode]);
+
+  const ref = (id) => doc(db, 'users', user.uid, 'tasks', id);
+
+  const addTasks = async (list) => {
+    const items = list.map((x) => ({ t: x.t, d: x.d || '', tm: x.tm || '', n: x.n || '', rem: x.rem ?? 10, done: false, created: Date.now(), id: newId() }));
+    if (mode === 'cloud') {
+      const b = writeBatch(db);
+      items.forEach(({ id, ...data }) => b.set(ref(id), data));
+      await b.commit();
+    } else setTasks((prev) => [...prev, ...items]);
+  };
+
+  const updateTask = async (id, patch) => {
+    if (mode === 'cloud') await updateDoc(ref(id), patch);
+    else setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  };
+
+  const removeTasks = async (ids) => {
+    if (mode === 'cloud') {
+      const b = writeBatch(db);
+      ids.forEach((id) => b.delete(ref(id)));
+      await b.commit();
+    } else setTasks((prev) => prev.filter((t) => !ids.includes(t.id)));
+  };
+
+  const chooseLocal = async () => {
+    await AsyncStorage.setItem(MODE_KEY, 'local');
+    try { setTasks(JSON.parse((await AsyncStorage.getItem(LOCAL_KEY)) || '[]')); } catch {}
+    loaded.current = true;
+    setMode('local');
+  };
+
+  const logout = async () => {
+    await AsyncStorage.removeItem(MODE_KEY);
+    if (hasFirebase && auth.currentUser) await signOut(auth);
+    else setMode(hasFirebase ? 'login' : 'local');
+  };
+
+  return { mode, user, tasks, addTasks, updateTask, removeTasks, chooseLocal, logout };
+}
