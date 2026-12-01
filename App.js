@@ -9,9 +9,12 @@ import { prepareImages } from './src/shrink';
 import { useTasks } from './src/useTasks';
 import Login from './src/Login';
 import TaskSheet from './src/TaskSheet';
+import SwipeRow, { justSwiped } from './src/SwipeRow';
+import DateTimeField from './src/DateTimeField';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { extractTasksFromImages, hasGemini } from './src/gemini';
 import { rescheduleAll, setupNotifications } from './src/notify';
-import { DAY_NAMES, dateKey, dayLabel, dueDate, parseDate } from './src/dates';
+import { DAY_NAMES, dateKey, dayLabel, dueDate, nextOccurrence, parseDate, repeatLabel } from './src/dates';
 import { hasFirebase } from './src/firebase';
 import { C, S } from './src/styles';
 
@@ -43,20 +46,35 @@ function Main() {
   const [selDay, setSelDay] = useState(null); // יום שנבחר ברצועת הימים
   const [editing, setEditing] = useState(null); // null | 'new' | {draft} | task
   const [focusNotes, setFocusNotes] = useState(false);
-  const openEdit = (t, notes = false) => { setFocusNotes(notes); setEditing(t); };
+  const openEdit = (t, notes = false) => { if (justSwiped()) return; setFocusNotes(notes); setEditing(t); };
   const closeEdit = () => setEditing(null);
   const [busy, setBusy] = useState(false);
   const [busyStart, setBusyStart] = useState(0);
   const [, setTick] = useState(0);
   useEffect(() => { if (!busy) return; const i = setInterval(() => setTick((x) => x + 1), 1000); return () => clearInterval(i); }, [busy]);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState(null); // { msg, action?: { label, fn } }
   const [now, setNow] = useState(new Date());
   const toastTimer = useRef(null);
 
-  const say = (m, ms = 5000) => {
-    setToast(m);
+  const say = (msg, ms = 5000, action = null) => {
+    setToast({ msg, action });
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(''), ms);
+    toastTimer.current = setTimeout(() => setToast(null), ms);
+  };
+
+  // סיכום בוקר — הגדרה של הטלפון הזה (שעה + פעיל/כבוי)
+  const [morning, setMorning] = useState({ on: true, time: '08:00' });
+  const morningLoaded = useRef(false);
+  useEffect(() => {
+    AsyncStorage.getItem('my-tasks:morning')
+      .then((v) => { if (v) setMorning(JSON.parse(v)); })
+      .catch(() => {})
+      .finally(() => { morningLoaded.current = true; });
+  }, []);
+  const changeMorning = (patch) => {
+    const next = { ...morning, ...patch };
+    setMorning(next);
+    AsyncStorage.setItem('my-tasks:morning', JSON.stringify(next)).catch(() => {});
   };
 
   // מרענן את "באיחור" כל דקה
@@ -66,9 +84,31 @@ function Main() {
   useEffect(() => { setupNotifications().catch(() => {}); }, []);
   useEffect(() => {
     if (mode !== 'cloud' && mode !== 'local') return;
-    const h = setTimeout(() => rescheduleAll(tasks).catch(() => {}), 800);
+    const h = setTimeout(() => rescheduleAll(tasks, morning).catch(() => {}), 800);
     return () => clearTimeout(h);
-  }, [tasks, mode]);
+  }, [tasks, mode, morning]);
+
+  // סימון בוצע. במשימה חוזרת — יוצרים לבד את הפעם הבאה
+  const toggleDone = async (t) => {
+    const done = !t.done;
+    await updateTask(t.id, { done });
+    if (done && t.rep && t.rep !== 'none') {
+      const series = t.series || t.id;
+      const nd = nextOccurrence(t.d, t.rep);
+      const exists = tasks.some((x) => (x.series || x.id) === series && x.d === nd && x.id !== t.id);
+      if (!exists) {
+        await addTasks([{ t: t.t, d: nd, tm: t.tm, n: t.n, rem: t.rem, rep: t.rep, series }]);
+        say(`🔁 הפעם הבאה נוספה: ${dayLabel(nd).join(' · ')}`, 4000);
+      }
+    }
+  };
+
+  // מחיקה בהחלקה, עם "בטל"
+  const deleteWithUndo = async (t) => {
+    await removeTasks([t.id]);
+    const { id, ...data } = t;
+    say(`נמחקה: ${t.t}`, 6000, { label: 'בטל', fn: () => addTasks([data]) });
+  };
 
   // מקבצים לפי יום: "היום", "מחר", "יום חמישי"... ו"בלי תאריך" בסוף
   const sections = useMemo(() => {
@@ -212,6 +252,7 @@ function Main() {
     const due = dueDate(t);
     const late = !t.done && due && due < now;
     return (
+      <SwipeRow done={!!t.done} onDone={() => toggleDone(t)} onDelete={() => deleteWithUndo(t)}>
       <View style={S.taskRow}>
         <View style={S.timeCol}>
           {t.tm ? (
@@ -227,9 +268,10 @@ function Main() {
           ) : !t.done ? (
             <Pressable onPress={() => openEdit(t, true)} hitSlop={8}><Text style={S.addNote}>✎ הוסף הערה</Text></Pressable>
           ) : null}
+          {t.rep && t.rep !== 'none' ? <Text style={S.note}>🔁 {repeatLabel(t.rep)}</Text> : null}
           {late ? <Text style={S.late}>באיחור</Text> : null}
         </Pressable>
-        <Pressable onPress={() => updateTask(t.id, { done: !t.done })} hitSlop={10} style={{ alignItems: 'center' }}
+        <Pressable onPress={() => !justSwiped() && toggleDone(t)} hitSlop={10} style={{ alignItems: 'center' }}
           accessibilityRole="checkbox" accessibilityState={{ checked: !!t.done }} accessibilityLabel={t.done ? 'בוצע' : 'לא בוצע'}>
           <View style={[S.check, t.done && S.checkDone, late && S.checkLate]}>
             {t.done ? <Text style={S.checkTxt}>✓</Text> : null}
@@ -237,11 +279,29 @@ function Main() {
           <Text style={S.checkLbl}>{t.done ? 'בוצע' : 'לא בוצע'}</Text>
         </Pressable>
       </View>
+      </SwipeRow>
     );
   };
 
   const footer = (
     <View style={S.footer}>
+      {Platform.OS !== 'web' ? (
+        <View style={S.morningBox}>
+          <Text style={S.h3}>☀️ סיכום בוקר</Text>
+          <Text style={S.small}>התראה כל בוקר עם המשימות של היום.</Text>
+          <View style={[S.row, S.gap8, { marginTop: 8 }]}>
+            <Pressable style={[S.chip, morning.on && S.chipOn]} onPress={() => changeMorning({ on: !morning.on })}>
+              <Text style={[S.chipTxt, morning.on && S.chipTxtOn]}>{morning.on ? 'פעיל ✓' : 'כבוי'}</Text>
+            </Pressable>
+            {morning.on ? (
+              <View style={{ width: 130 }}>
+                <DateTimeField mode="time" value={morning.time} onChange={(v) => v && changeMorning({ time: v })} />
+              </View>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+      <Text style={[S.small, { marginTop: 14 }]}>טיפ: החלק משימה ימינה כדי לסמן "בוצע", ושמאלה כדי למחוק.</Text>
       <Text style={S.small}>
         {mode === 'cloud' ? `מסונכרן בין הטלפון למחשב · ${user?.email || ''}` : hasFirebase ? 'נשמר רק במכשיר הזה' : 'נשמר רק במכשיר הזה (Firebase לא מוגדר)'}
       </Text>
@@ -300,8 +360,13 @@ function Main() {
 
       {toast ? (
         <View style={S.toast}>
-          <Text style={S.toastTxt}>{toast}</Text>
-          <Pressable onPress={() => setToast('')} hitSlop={10}><Text style={{ color: '#fff', fontSize: 15 }}>סגור</Text></Pressable>
+          <Text style={S.toastTxt}>{toast.msg}</Text>
+          {toast.action ? (
+            <Pressable onPress={() => { toast.action.fn(); setToast(null); }} hitSlop={10}>
+              <Text style={{ color: C.yellow, fontSize: 16, fontFamily: 'Rubik_700Bold' }}>{toast.action.label}</Text>
+            </Pressable>
+          ) : null}
+          <Pressable onPress={() => setToast(null)} hitSlop={10}><Text style={{ color: '#fff', fontSize: 15, fontFamily: 'Rubik_400Regular' }}>✕</Text></Pressable>
         </View>
       ) : null}
     </View>

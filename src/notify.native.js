@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { dueDate } from './dates';
+import { dateKey, dueDate } from './dates';
 
 const CHANNEL = 'tasks';
 
@@ -30,17 +30,52 @@ export async function setupNotifications() {
   return req.granted;
 }
 
+// סיכום בוקר: התראה אחת בכל בוקר לשבוע הקרוב, עם המשימות של אותו יום
+function morningNotifications(tasks, morning) {
+  if (!morning?.on || !/^\d\d:\d\d$/.test(morning.time || '')) return [];
+  const [h, m] = morning.time.split(':').map(Number);
+  const undated = tasks.filter((t) => !t.done && !t.d).length;
+  const out = [];
+  for (let i = 0; i < 7; i++) {
+    const at = new Date();
+    at.setDate(at.getDate() + i);
+    at.setHours(h, m, 0, 0);
+    if (at.getTime() < Date.now() + 5000) continue;
+    const day = tasks
+      .filter((t) => !t.done && t.d === dateKey(at))
+      .sort((a, b) => (a.tm || '99').localeCompare(b.tm || '99'));
+    if (!day.length && !undated) continue; // אין מה לספר — לא מציקים
+    const lines = day.slice(0, 4).map((t) => (t.tm ? `${t.tm} ${t.t}` : `• ${t.t}`));
+    if (day.length > 4) lines.push(`ועוד ${day.length - 4}…`);
+    if (undated) lines.push(`+ ${undated} משימות בלי תאריך מחכות`);
+    out.push({
+      id: 'morning-' + i,
+      at,
+      title: day.length ? `☀️ בוקר טוב! היום ${day.length === 1 ? 'משימה אחת' : day.length + ' משימות'}` : '☀️ בוקר טוב! אין משימות להיום',
+      body: lines.join('\n'),
+    });
+  }
+  return out;
+}
+
 // מבטל את כל התזכורות ומתזמן מחדש לפי רשימת המשימות הנוכחית
-export async function rescheduleAll(tasks) {
+export async function rescheduleAll(tasks, morning) {
   if (Platform.OS === 'web') return;
   await Notifications.cancelAllScheduledNotificationsAsync();
+  for (const n of morningNotifications(tasks, morning)) {
+    await Notifications.scheduleNotificationAsync({
+      identifier: n.id,
+      content: { title: n.title, body: n.body, sound: 'default' },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.at, channelId: CHANNEL },
+    });
+  }
   const now = Date.now();
   const upcoming = tasks
     .filter((t) => !t.done && t.d && t.tm && (t.rem ?? 10) >= 0)
     .map((t) => ({ t, at: dueDate(t).getTime() - (t.rem ?? 10) * 60000 }))
     .filter((x) => x.at > now + 5000)
     .sort((a, b) => a.at - b.at)
-    .slice(0, 60); // אנדרואיד/אייפון מגבילים את מספר התזכורות המתוזמנות
+    .slice(0, 50); // אנדרואיד/אייפון מגבילים את מספר התזכורות המתוזמנות (7 שמורות לסיכום הבוקר)
 
   for (const { t, at } of upcoming) {
     await Notifications.scheduleNotificationAsync({

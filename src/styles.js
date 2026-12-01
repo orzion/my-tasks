@@ -104,6 +104,7 @@ const raw = {
 
   empty: { alignItems: 'center', paddingVertical: 48, gap: 6 },
   footer: { paddingVertical: 28, gap: 2 },
+  morningBox: { backgroundColor: C.card, borderRadius: 14, padding: 14, marginBottom: 6 },
 
   // חלונות
   overlay: { flex: 1, backgroundColor: 'rgba(31,35,71,0.45)', justifyContent: 'flex-end' },

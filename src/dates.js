@@ -33,3 +33,22 @@ export function dayLabel(s) {
 
 export const isValidDate = (s) => /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(parseDate(s));
 export const isValidTime = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+
+// משימות חוזרות
+export const REPEATS = [['none', 'לא חוזרת'], ['daily', 'כל יום'], ['weekdays', 'ימי א׳–ה׳'], ['weekly', 'כל שבוע']];
+export const repeatLabel = (rep) => (REPEATS.find(([k]) => k === rep) || [])[1] || '';
+
+// התאריך הבא של משימה חוזרת: אחרי התאריך שלה, ולא לפני היום
+export function nextOccurrence(from, rep) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const d = from ? parseDate(from) : new Date(today);
+  const step = () => {
+    if (rep === 'daily') d.setDate(d.getDate() + 1);
+    else if (rep === 'weekly') d.setDate(d.getDate() + 7);
+    else if (rep === 'weekdays') { do { d.setDate(d.getDate() + 1); } while (d.getDay() > 4); } // א׳–ה׳
+  };
+  step();
+  while (d < today) step();
+  return dateKey(d);
+}

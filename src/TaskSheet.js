@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import DateTimeField from './DateTimeField';
-import { dateKey, isValidDate, isValidTime } from './dates';
+import { REPEATS, dateKey, isValidDate, isValidTime } from './dates';
 import { C, S } from './styles';
 
 const REMINDERS = [
@@ -17,20 +17,22 @@ export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, 
   const [tm, setTm] = useState('');
   const [rem, setRem] = useState(10);
   const [n, setN] = useState('');
+  const [rp, setRp] = useState('none');
   const [sure, setSure] = useState(false);
   const [err, setErr] = useState('');
 
   useEffect(() => {
     if (!visible) return;
     setT(task?.t || ''); setD(task ? task.d || '' : dateKey(new Date())); setTm(task?.tm || '');
-    setRem(task?.rem ?? 10); setN(task?.n || ''); setSure(false); setErr('');
+    setRem(task?.rem ?? 10); setN(task?.n || ''); setRp(task?.rep || 'none'); setSure(false); setErr('');
   }, [visible, task]);
 
   const save = () => {
     if (!t.trim()) { setErr('כתוב מה צריך לעשות'); return; }
     if (d && !isValidDate(d)) { setErr('התאריך לא תקין'); return; }
     if (tm && !isValidTime(tm)) { setErr('השעה לא תקינה'); return; }
-    onSave({ t: t.trim(), d, tm, rem, n: n.trim() });
+    // משימה חוזרת צריכה יום התחלה
+    onSave({ t: t.trim(), d: rp !== 'none' && !d ? dateKey(new Date()) : d, tm, rem, n: n.trim(), rep: rp });
   };
 
   return (
@@ -55,6 +57,17 @@ export default function TaskSheet({ task, visible, focusNotes, onClose, onSave, 
                 <Pressable style={[S.chip, !tm && S.chipOn]} onPress={() => setTm(tm ? '' : '09:00')}>
                   <Text style={[S.chipTxt, !tm && S.chipTxtOn]}>בלי שעה</Text>
                 </Pressable>
+              </View>
+              <View>
+                <Text style={S.label}>חוזרת?</Text>
+                <View style={[S.row, { flexWrap: 'wrap', gap: 6 }]}>
+                  {REPEATS.map(([v, l]) => (
+                    <Pressable key={v} style={[S.chip, rp === v && S.chipOn]} onPress={() => setRp(v)}>
+                      <Text style={[S.chipTxt, rp === v && S.chipTxtOn]}>{v === 'none' ? l : '🔁 ' + l}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {rp !== 'none' ? <Text style={[S.small, { marginTop: 4 }]}>כשתסמן "בוצע", המשימה הבאה תיווצר לבד.</Text> : null}
               </View>
               <View>
                 <Text style={S.label}>תזכורת</Text>
