@@ -33,12 +33,12 @@ function nextWeekday(w) {
 const toDate = (x) =>
   /^\d{4}-\d\d-\d\d$/.test(x.d || '') ? x.d : Number.isInteger(x.w) && x.w >= 0 && x.w <= 6 ? nextWeekday(x.w) : '';
 
-const TIMEOUT_MS = 60000;
+const TIMEOUT_MS = 90000;
 
 async function callModel(model, base64, mimeType, lowThinking = true) {
   const generationConfig = { responseMimeType: 'application/json', temperature: 0 };
-  // פחות "חשיבה" = תשובה מהירה הרבה יותר. מספיק לקריאת דף.
-  if (lowThinking) generationConfig.thinkingConfig = { thinkingLevel: 'low' };
+  // רמת חשיבה בינונית: איזון בין מהירות לדיוק בקריאת כתב יד
+  if (lowThinking) generationConfig.thinkingConfig = { thinkingLevel: 'medium' };
   const ctrl = new AbortController();
   let timedOut = false;
   const started = Date.now();

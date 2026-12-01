@@ -1,8 +1,8 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 // מקטין את הצילום לפני השליחה: תמונה של 12 מגה-פיקסל עולה לאט ונקראת לאט.
-// 2048 פיקסלים בצד הארוך מספיקים לקריאת כתב יד.
-const MAX = 2048;
+// 3072 פיקסלים בצד הארוך: מספיק לכתב יד קטן בדף שלם.
+const MAX = 3072;
 
 export async function shrinkToBase64(asset) {
   const { uri, width = 0, height = 0 } = asset;
