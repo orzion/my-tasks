@@ -387,6 +387,9 @@ function Main() {
           {late ? <Text style={S.late}>באיחור</Text> : null}
         </Pressable>
         <Check done={!!t.done} late={late} S={S} onPress={() => !justSwiped() && toggleDone(t)} />
+        <Pressable onPress={() => !justSwiped() && deleteWithUndo(t)} hitSlop={8} style={S.trash} accessibilityLabel={`מחק את ${t.t}`}>
+          <Text style={S.trashTxt}>🗑</Text>
+        </Pressable>
       </View>
       </SwipeRow>
     );
@@ -449,6 +452,7 @@ function Main() {
             now={now}
             onOpen={(t) => openEdit(t)}
             onToggle={(t) => toggleDone(t)}
+            onDelete={(t) => deleteWithUndo(t)}
             onAdd={(d) => openEdit({ t: '', d, tm: '', n: '' })}
           />
           {footer}
@@ -477,7 +481,7 @@ function Main() {
           else await updateTask(editing.id, v);
           closeEdit();
         }}
-        onDelete={async () => { await removeTasks([editing.id]); setEditing(null); }}
+        onDelete={async () => { const t = editing; setEditing(null); await deleteWithUndo(t); }}
       />
 
       {busy ? (

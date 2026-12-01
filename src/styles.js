@@ -150,6 +150,8 @@ const raw = {
   stBarBg: { width: 22, justifyContent: 'flex-end' },
   stBarNum: { fontSize: 12, color: C.ink, fontWeight: '500' },
   stBarLbl: { fontFamily: F.marker, fontSize: 24, lineHeight: 28, color: C.pink },
+  trash: { width: 34, height: 44, alignItems: 'center', justifyContent: 'center', marginStart: -4 },
+  trashTxt: { fontSize: 18, opacity: 0.5 },
   catBar: { width: 4, alignSelf: 'stretch', borderRadius: 2, marginVertical: -4 },
   catLbl: { fontSize: 12, marginTop: 2, writingDirection: 'rtl', ...TXT },
   note: { fontSize: 14, color: C.mut, marginTop: 2, writingDirection: 'rtl', ...TXT },

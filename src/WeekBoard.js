@@ -7,7 +7,7 @@ const LETTERS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'];
 const COL_W = 150;
 
 // תצוגת שבוע כמו הדף על הקיר: 7 עמודות, א׳ מימין
-export default function WeekBoard({ tasks, offset, setOffset, now, onOpen, onToggle, onAdd }) {
+export default function WeekBoard({ tasks, offset, setOffset, now, onOpen, onToggle, onAdd, onDelete }) {
   const { C, S } = useTheme();
   const scroller = useRef(null);
   const todayKey = dateKey(now);
@@ -49,6 +49,9 @@ export default function WeekBoard({ tasks, offset, setOffset, now, onOpen, onTog
               <Text style={[S.timeTxt, { fontSize: 13 }, t.done && { color: C.mut }]}>{t.tm}</Text>
             </View>
           ) : <Text style={[S.small, { fontSize: 11 }]}>כל היום</Text>}
+          <Pressable onPress={() => onDelete(t)} hitSlop={8} accessibilityLabel={`מחק את ${t.t}`} style={{ marginStart: 'auto', paddingHorizontal: 2 }}>
+            <Text style={{ fontSize: 14, opacity: 0.55 }}>🗑</Text>
+          </Pressable>
           <Pressable onPress={() => onToggle(t)} hitSlop={10} accessibilityRole="checkbox" accessibilityState={{ checked: !!t.done }}>
             <View style={[S.check, { width: 24, height: 24, borderRadius: 12, borderWidth: 2 }, t.done && S.checkDone, late && S.checkLate]}>
               {t.done ? <Text style={[S.checkTxt, { fontSize: 13 }]}>✓</Text> : null}
